@@ -8,6 +8,7 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.phantom.tube.player.PhantomPlayerBridge { *; }
+-keep class com.phantom.tube.player.PhantomBridgeForwarder { *; }
 
 # 2. Networking & Coroutines Warnings Suppression
 -dontwarn javax.annotation.**

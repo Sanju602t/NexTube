@@ -35,7 +35,12 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlin.reflect.KProperty
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,22 +81,23 @@ fun HomeScreen(
     onChannelClick: (channelId: String, channelTitle: String) -> Unit = { _, _ -> },
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit = {},
+    feedState: HomeFeedState = remember { HomeFeedState() },
     modifier: Modifier = Modifier
 ) {
     val categories = listOf("Semua", "Trending", "Musik", "Gaming", "Berita", "Podcast", "Teknologi", "Animasi")
-    var selectedCategory by remember { mutableStateOf("Semua") }
-    var videos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
-    var continuationToken by remember { mutableStateOf<String?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
+    var selectedCategory: String by StateRef({ feedState.selectedCategory }, { feedState.selectedCategory = it })
+    var videos: List<VideoItem> by StateRef({ feedState.videos }, { feedState.videos = it })
+    var continuationToken: String? by StateRef({ feedState.continuationToken }, { feedState.continuationToken = it })
+    var isLoading by remember { mutableStateOf(feedState.videos.isEmpty()) }
     var isRefreshing by remember { mutableStateOf(false) }
     var isLoadingMore by remember { mutableStateOf(false) }
     var hasError by remember { mutableStateOf(false) }
     var errorDetail by remember { mutableStateOf<String?>(null) }
     var isTopBarVisible by remember { mutableStateOf(true) }
     var videoToDownload by remember { mutableStateOf<VideoItem?>(null) }
-    var homeRefreshNonce by remember { mutableIntStateOf(0) }
+    var homeRefreshNonce: Int by StateRef({ feedState.homeRefreshNonce }, { feedState.homeRefreshNonce = it })
 
-    val gridState = rememberLazyGridState()
+    val gridState = feedState.gridState
     val scope = rememberCoroutineScope()
     var feedJob by remember { mutableStateOf<Job?>(null) }
     var loadMoreJob by remember { mutableStateOf<Job?>(null) }
@@ -242,6 +248,10 @@ fun HomeScreen(
                     )
                 }
                 videos = result.videos
+                if (result.videos.isNotEmpty()) {
+                    feedState.lastLoadedAtMs = System.currentTimeMillis()
+                    feedState.loadedKey = "$category|$contentCountry|$appLanguage"
+                }
                 continuationToken = if (category == "Semua") {
                     result.continuationToken ?: if (result.videos.isNotEmpty()) "feed_start" else null
                 } else {
@@ -309,8 +319,55 @@ fun HomeScreen(
         }
     }
 
+    // Keep the existing feed when coming back to Home (tab switch); only reload when it is
+    // missing, for a different category/country/language, or stale (YouTube-like).
     LaunchedEffect(selectedCategory, contentCountry, appLanguage) {
-        loadFeed(selectedCategory)
+        val key = "$selectedCategory|$contentCountry|$appLanguage"
+        val alreadyLoaded = feedState.loadedKey == key && videos.isNotEmpty()
+        if (!alreadyLoaded) {
+            loadFeed(selectedCategory)
+        } else if (feedState.isStale()) {
+            loadFeed(selectedCategory, isRefresh = true)
+        }
+    }
+
+    // App returns from background (home button / app switcher / app icon): refresh only if the
+    // feed has gone stale; otherwise leave the feed and scroll position untouched.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        var skipReplay = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (skipReplay) {
+                    skipReplay = false
+                } else if (!isLoading && !isRefreshing && !isLoadingMore &&
+                    (videos.isEmpty() || feedState.isStale())
+                ) {
+                    loadFeed(selectedCategory, isRefresh = videos.isNotEmpty())
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Home tab tapped again: scroll to top first, refresh if already at top.
+    LaunchedEffect(feedState.reselectTick) {
+        if (feedState.reselectTick == feedState.handledReselectTick) return@LaunchedEffect
+        feedState.handledReselectTick = feedState.reselectTick
+        val atTop = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+        if (!atTop) {
+            gridState.animateScrollToItem(0)
+        } else if (!isLoading && !isRefreshing) {
+            loadFeed(selectedCategory, isRefresh = true)
+        }
+    }
+
+    // App icon re-open: just return to top of the feed.
+    LaunchedEffect(feedState.scrollTopTick) {
+        if (feedState.scrollTopTick == feedState.handledScrollTopTick) return@LaunchedEffect
+        feedState.handledScrollTopTick = feedState.scrollTopTick
+        gridState.animateScrollToItem(0)
     }
 
     if (pullRefreshState.isRefreshing) {
@@ -496,5 +553,10 @@ fun HomeScreen(
             onDismiss = { videoToDownload = null }
         )
     }
+}
+
+private class StateRef<T>(private val getter: () -> T, private val setter: (T) -> Unit) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): T = getter()
+    operator fun setValue(thisRef: Any?, property: KProperty<*>, value: T) = setter(value)
 }
 

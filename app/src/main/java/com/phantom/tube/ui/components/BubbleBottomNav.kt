@@ -77,6 +77,7 @@ enum class NavTab(val titleRes: Int, val icon: ImageVector) {
 fun BubbleBottomNav(
     currentTab: NavTab,
     onTabSelected: (NavTab) -> Unit,
+    onTabReselected: (NavTab) -> Unit = {},
     modifier: Modifier = Modifier,
     pagePositionProvider: (() -> Float)? = null
 ) {
@@ -204,6 +205,8 @@ fun BubbleBottomNav(
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         } catch (_: Exception) {}
                                         onTabSelected(tab)
+                                    } else {
+                                        onTabReselected(tab)
                                     }
                                 }
                             ),

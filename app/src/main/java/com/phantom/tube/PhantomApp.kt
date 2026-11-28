@@ -124,6 +124,7 @@ class PhantomApp : Application(), PhantomImageLoaderFactory {
         try {
             this.phantomImageLoader.trimMemory(level)
             if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                com.phantom.tube.player.PhantomPlayerPool.trimIdle()
                 com.phantom.tube.core.util.PhantomMemoryOptimizer.trimNow(
                     context = this,
                     aggressiveGraphicsPurge = level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN

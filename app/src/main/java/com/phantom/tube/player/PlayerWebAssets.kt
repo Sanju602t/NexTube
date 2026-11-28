@@ -68,6 +68,13 @@ object PlayerWebAssets {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Phantom Engine</title>
+    <!-- Warm the player hosts while the engine HTML is still parsing, so the
+         iframe API + embed + thumbnail requests skip DNS/TLS setup latency. -->
+    <link rel="preconnect" href="https://www.youtube.com">
+    <link rel="preconnect" href="https://www.google.com">
+    <link rel="preconnect" href="https://i.ytimg.com" crossorigin>
+    <link rel="dns-prefetch" href="https://googlevideo.com">
+    <link rel="dns-prefetch" href="https://www.gstatic.com">
     <style>
         html, body {
             margin: 0;
@@ -144,8 +151,12 @@ object PlayerWebAssets {
         var initialVideoId = urlParams.get('v') || '';
         var initialStartSeconds = parseFloat(urlParams.get('start') || '0');
         var activeVideoId = initialVideoId;
+        var pendingVideoId = null;
+        var pendingStartSeconds = 0;
+        window.__phantomPlayerReady = false;
 
         var tag = document.createElement('script');
+        tag.async = true;
         tag.src = "https://www.youtube.com/iframe_api";
         tag.onerror = function() {
             if (window.PhantomBridge) {
@@ -171,7 +182,7 @@ object PlayerWebAssets {
                     'enablejsapi': 1,
                     'showinfo': 0,
                     'autohide': 1,
-                    'cc_load_policy': 1,
+                    'cc_load_policy': 0,
                     'cc_lang_pref': 'id',
                     'origin': 'https://appassets.androidplatform.net',
                     'widget_referrer': 'https://appassets.androidplatform.net'
@@ -270,13 +281,22 @@ object PlayerWebAssets {
         }
 
         function onPlayerReady(event) {
+            window.__phantomPlayerReady = true;
             if (window.PhantomBridge) {
                 window.PhantomBridge.onReady();
             }
             ensureHostAudioFull();
             startTimeTicker();
             setTimeout(sendStoryboard, 1000);
-            if (event.target && typeof event.target.playVideo === 'function') {
+            if (pendingVideoId) {
+                // A play request arrived while the engine was still booting
+                // (pre-warmed engine): start it now.
+                var queuedId = pendingVideoId;
+                var queuedStart = pendingStartSeconds;
+                pendingVideoId = null;
+                pendingStartSeconds = 0;
+                window.loadVideo(queuedId, queuedStart);
+            } else if (event.target && typeof event.target.playVideo === 'function') {
                 event.target.playVideo();
             }
         }
@@ -376,18 +396,73 @@ object PlayerWebAssets {
 
         window.loadVideo = function(videoId, startSec) {
             try {
+                // Already loading/playing this very video (e.g. it was queued the moment the
+                // player screen opened): keep the running load instead of restarting it.
+                if (player && typeof player.getVideoData === 'function') {
+                    var curData = player.getVideoData();
+                    var curState = (typeof player.getPlayerState === 'function') ? player.getPlayerState() : -1;
+                    if (curData && curData.video_id === videoId &&
+                        (curState === 1 || curState === 2 || curState === 3 || curState === 5)) {
+                        activeVideoId = videoId;
+                        if (startSec > 0.5) player.seekTo(startSec, true);
+                        if (curState === 2 || curState === 5) player.playVideo();
+                        return;
+                    }
+                }
+                if (!player || typeof player.loadVideoById !== 'function') {
+                    // Engine not booted yet: queue the request, onPlayerReady starts it.
+                    pendingVideoId = videoId;
+                    pendingStartSeconds = startSec || 0;
+                    return;
+                }
                 activeVideoId = videoId;
                 stopTimeTicker();
-                if (player && typeof player.loadVideoById === 'function') {
-                    player.loadVideoById({
-                        'videoId': videoId,
-                        'startSeconds': startSec || 0
-                    });
-                    ensureHostAudioFull();
+                // A pre-warmed engine boots without a layout, so its player size can
+                // still be 0x0. Size it to the real surface before the first frame.
+                if (typeof player.setSize === 'function' && window.innerWidth > 1 &&
+                    !(document.body && document.body.classList.contains('phantom-collapsed'))) {
+                    player.setSize(window.innerWidth, window.innerHeight);
                 }
+                player.loadVideoById({
+                    'videoId': videoId,
+                    'startSeconds': startSec || 0
+                });
+                ensureHostAudioFull();
                 setTimeout(sendStoryboard, 1500);
             } catch(e) {
+                pendingVideoId = videoId;
+                pendingStartSeconds = startSec || 0;
                 console.error("loadVideo error: " + e);
+            }
+        };
+
+        // Re-uses an in-flight/playing load of the same video instead of restarting it,
+        // so the very first frame is never thrown away by a redundant reload.
+        window.ensureVideoActive = function(videoId, startSec) {
+            try {
+                if (!player) {
+                    window.loadVideo(videoId, startSec);
+                    return;
+                }
+                var data = (typeof player.getVideoData === 'function') ? player.getVideoData() : null;
+                var loadedId = (data && data.video_id) ? data.video_id : '';
+                var state = (typeof player.getPlayerState === 'function') ? player.getPlayerState() : -1;
+                if (loadedId === videoId && (state === 1 || state === 3)) {
+                    if (startSec > 0.5) {
+                        player.seekTo(startSec, true);
+                    }
+                    return;
+                }
+                if (loadedId === videoId && state === 2) {
+                    if (startSec > 0.5) {
+                        player.seekTo(startSec, true);
+                    }
+                    player.playVideo();
+                    return;
+                }
+                window.loadVideo(videoId, startSec);
+            } catch(e) {
+                window.loadVideo(videoId, startSec);
             }
         };
 

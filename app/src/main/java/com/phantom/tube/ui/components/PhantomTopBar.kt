@@ -187,14 +187,13 @@ fun PhantomTopBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                            painter = painterResource(id = R.drawable.ic_app_logo),
                             contentDescription = stringResource(R.string.app_logo_desc),
                             modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(30.dp)
                         )
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(7.dp))
 
                         Text(
                             text = stringResource(R.string.app_brand_name),

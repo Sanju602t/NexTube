@@ -443,7 +443,7 @@ class PhantomMediaService : Service() {
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(currentTitle)
             .setContentText(currentChannel)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentIntent(openPendingIntent)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(prevAction)

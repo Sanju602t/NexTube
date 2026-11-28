@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Phantom</string>
+    <string name="app_name">NexTube</string>
 
     <!-- Navigation -->
     <string name="nav_home">ホーム</string>
@@ -103,7 +103,7 @@
 
     <!-- Settings About -->
     <string name="settings_section_about">このアプリについて</string>
-    <string name="settings_app_version">Phantom バージョン</string>
+    <string name="settings_app_version">NexTube バージョン</string>
     <string name="settings_check_update">アップデートを確認</string>
     <string name="settings_github">公式GitHubリポジトリ</string>
 
@@ -299,7 +299,7 @@
     <string name="update_dialog_prep_download">ダウンロードの準備中...</string>
     <string name="update_dialog_auto_install_note">ダウンロード完了後、自動的にインストール画面が表示されます。</string>
     <string name="update_dialog_perm_title">インストール権限が必要です</string>
-    <string name="update_dialog_perm_desc">Phantomを自動更新するには、端末設定でこの提供元からのアプリインストールを許可してください。</string>
+    <string name="update_dialog_perm_desc">NexTubeを自動更新するには、端末設定でこの提供元からのアプリインストールを許可してください。</string>
     <string name="update_dialog_open_settings">設定を開く</string>
     <string name="update_dialog_failed_title">アップデートに失敗しました</string>
     <string name="update_dialog_download_failed">APKファイルのダウンロードに失敗しました。接続状況を確認してください。</string>
@@ -436,7 +436,7 @@
     <string name="crash_detail_error">エラー詳細</string>
     <string name="crash_log_label">エラーログ</string>
     <string name="crash_icon_desc">エラーアイコン</string>
-    <string name="app_logo_desc">Phantom ロゴ</string>
+    <string name="app_logo_desc">NexTube ロゴ</string>
     <string name="player_playlist_badge">再生リスト</string>
     <string name="player_mix_badge">ミックス</string>
     <string name="settings_quality_badge_adaptive">自動調整</string>

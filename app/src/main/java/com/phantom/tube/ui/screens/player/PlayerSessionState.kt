@@ -73,6 +73,7 @@ class PlayerSessionState(
     )
     var currentPositionSec by mutableFloatStateOf(0f)
     var currentDurationSec by mutableFloatStateOf(0f)
+    var hasStartedFirstFrame by mutableStateOf(false)
     var currentBufferedFraction by mutableFloatStateOf(0f)
     var isControlsVisible by mutableStateOf(true)
     var isFullscreen by mutableStateOf(false)
@@ -483,6 +484,7 @@ class PlayerSessionState(
             when (state) {
                 1 -> {
                     isPlaybackStalled = false
+                    hasStartedFirstFrame = true
                     lastProgressElapsedRealtime = SystemClock.elapsedRealtime()
                     lastObservedPlaybackSec = currentPositionSec
                     controller.setBackgroundPriorityProtected(true)

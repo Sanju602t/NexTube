@@ -161,24 +161,33 @@ object InnerTubeHelpers {
         if (obj == null) return if (videoId.isNotBlank()) "https://i.ytimg.com/vi/$videoId/mqdefault.jpg" else ""
         val thumbnails = obj.optJSONArray("thumbnails")
         if (thumbnails != null && thumbnails.length() > 0) {
-            // Prefer compact 16:9 resolution (width 240..380) to minimize bitmap RAM while staying sharp
+            // Prefer a crisp 16:9 resolution (width 480..800) so full-width feed thumbnails
+            // stay sharp like the YouTube app instead of looking upscaled/blurry.
             var chosenUrl = ""
+            var bestWidth = -1
             for (i in 0 until thumbnails.length()) {
                 val item = thumbnails.optJSONObject(i) ?: continue
                 val url = item.optString("url")
                 val w = item.optInt("width", 0)
-                if (url.isNotBlank()) {
-                    chosenUrl = url
-                    if (w in 240..380) {
-                        break
+                if (url.isBlank()) continue
+                if (w in 480..800) {
+                    if (bestWidth < 0 || w < bestWidth) {
+                        chosenUrl = url
+                        bestWidth = w
                     }
+                    // Keep scanning only for a smaller URL inside the sharp range.
+                    continue
+                }
+                if (bestWidth < 0 && w >= 800) {
+                    chosenUrl = url
+                    bestWidth = w
                 }
             }
             if (chosenUrl.isNotBlank()) {
                 return normalizeUrl(chosenUrl)
             }
         }
-        return if (videoId.isNotBlank()) "https://i.ytimg.com/vi/$videoId/mqdefault.jpg" else ""
+        return if (videoId.isNotBlank()) "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" else ""
     }
 
     private fun pickAvatarSourceUrl(sources: org.json.JSONArray?): String {

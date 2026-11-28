@@ -74,7 +74,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 enum class SeekFeedbackDirection { FORWARD, REWIND }
@@ -1089,9 +1091,7 @@ private fun PlayerLifecycleEffects(
         repository.clearCommentsCache()
         session.isScrubbing = false
         session.isQualityMenuExpanded = false
-        if (!session.isAppInBackground) {
-            session.controller.requestStoryboard()
-        }
+        session.hasStartedFirstFrame = false
         val fromInternal = session.isInternalNavigation
         if (fromInternal) {
             session.isInternalNavigation = false
@@ -1121,6 +1121,9 @@ private fun PlayerLifecycleEffects(
         session.currentBufferedFraction = 0f
         session.playerState = session.playerState.copy(currentTimeSec = lastPos / 1000f)
         session.controller.loadVideo(video.id, lastPos / 1000f)
+        if (!session.isAppInBackground) {
+            session.controller.requestStoryboard()
+        }
 
         session.mediaService?.updateMediaInfo(
             title = video.title,
@@ -1132,6 +1135,8 @@ private fun PlayerLifecycleEffects(
         )
 
         launch {
+            // Keep the network quiet until the video shows its first frame.
+            awaitFirstFrameForDetails(session)
             session.sponsorSegments = repository.getSponsorSegments(video.id)
             if (session.isAppInBackground) {
                 session.syncBackgroundTickerMode()
@@ -1140,6 +1145,9 @@ private fun PlayerLifecycleEffects(
 
         launch {
             session.isLoadingQueue = true
+            // Details, suggestions and comments start only after playback has begun,
+            // so the player is not competing with them for bandwidth on open.
+            awaitFirstFrameForDetails(session)
             val isExplicitPlaylist = session.isExplicitPlaylistSession
             val targetPlaylistId = if (isExplicitPlaylist) {
                 if (!fromInternal) {
@@ -1367,6 +1375,16 @@ private fun PlayerLifecycleEffects(
                 session.loadMoreRecommendations()
             }
         }
+    }
+}
+
+/**
+ * Suspends until the player has rendered its first frame (or a short safety
+ * timeout elapses), used to keep auxiliary loading behind video startup.
+ */
+private suspend fun awaitFirstFrameForDetails(session: PlayerSessionState) {
+    withTimeoutOrNull(2_500L) {
+        snapshotFlow { session.hasStartedFirstFrame }.first { it }
     }
 }
 

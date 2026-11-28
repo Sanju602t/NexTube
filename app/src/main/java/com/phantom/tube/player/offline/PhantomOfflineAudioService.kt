@@ -659,7 +659,7 @@ class PhantomOfflineAudioService : Service(), AudioManager.OnAudioFocusChangeLis
 
         val offlineLabel = getString(R.string.downloads_saved_offline)
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle(track?.title ?: getString(R.string.app_name))
             .setContentText(track?.channelTitle?.ifBlank { offlineLabel } ?: offlineLabel)
             .setSubText(offlineLabel)

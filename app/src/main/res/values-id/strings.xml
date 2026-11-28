@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Phantom</string>
+    <string name="app_name">NexTube</string>
 
     <!-- Navigation -->
     <string name="nav_home">Beranda</string>
@@ -103,7 +103,7 @@
 
     <!-- Settings About -->
     <string name="settings_section_about">Tentang Aplikasi</string>
-    <string name="settings_app_version">Versi Phantom</string>
+    <string name="settings_app_version">Versi NexTube</string>
     <string name="settings_check_update">Periksa Pembaruan</string>
     <string name="settings_github">Repositori GitHub Resmi</string>
 
@@ -299,7 +299,7 @@
     <string name="update_dialog_prep_download">Menyiapkan unduhan...</string>
     <string name="update_dialog_auto_install_note">Aplikasi akan otomatis menginstal setelah unduhan selesai.</string>
     <string name="update_dialog_perm_title">Izin Instalasi Diperlukan</string>
-    <string name="update_dialog_perm_desc">Untuk memperbarui Phantom secara otomatis, izinkan instalasi aplikasi dari sumber ini pada pengaturan perangkat Anda.</string>
+    <string name="update_dialog_perm_desc">Untuk memperbarui NexTube secara otomatis, izinkan instalasi aplikasi dari sumber ini pada pengaturan perangkat Anda.</string>
     <string name="update_dialog_open_settings">Buka Pengaturan</string>
     <string name="update_dialog_failed_title">Pembaruan Gagal</string>
     <string name="update_dialog_download_failed">Gagal mengunduh file APK. Pastikan koneksi internet stabil.</string>
@@ -436,7 +436,7 @@
     <string name="crash_detail_error">Detail Error</string>
     <string name="crash_log_label">Log Error</string>
     <string name="crash_icon_desc">Ikon Error</string>
-    <string name="app_logo_desc">Logo Phantom</string>
+    <string name="app_logo_desc">Logo NexTube</string>
     <string name="player_playlist_badge">Playlist</string>
     <string name="player_mix_badge">Mix</string>
     <string name="settings_quality_badge_adaptive">Adaptif</string>

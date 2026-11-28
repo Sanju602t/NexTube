@@ -1,11 +1,16 @@
 package com.phantom.tube.player
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.MutableContextWrapper
 import android.graphics.Color
 import android.net.Uri
 import android.util.AttributeSet
+import android.os.Handler
 import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.widget.FrameLayout
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
@@ -67,6 +72,9 @@ class PhantomPlayerController(context: Context) {
     private var isSurfaceCollapsed = false
 
     private var isRendererProtected: Boolean? = null
+
+    /** True when this session changed player state that would leak into the next pooled session. */
+    internal var dirty = false
 
     fun attachWebView(view: WebView) {
         this.webView = view
@@ -153,27 +161,33 @@ class PhantomPlayerController(context: Context) {
     }
 
     fun setPlaybackRate(rate: Float) {
+        if (rate != 1f) dirty = true
         evaluateJs("window.setPlaybackRate($rate);")
     }
 
     fun setLoop(loop: Boolean) {
+        if (loop) dirty = true
         evaluateJs("window.setLoop($loop);")
     }
 
     fun setPlaybackQuality(quality: String) {
+        dirty = true
         evaluateJs("window.setPlaybackQuality('${escapeJsArg(quality)}');")
     }
 
     fun setCaptionsEnabled(enabled: Boolean, languageCode: String = "id") {
+        if (enabled) dirty = true
         evaluateJs("if (window.setCaptionsEnabled) window.setCaptionsEnabled($enabled, '${escapeJsArg(languageCode)}');")
     }
 
     fun setAudioOnly(enabled: Boolean) {
+        if (enabled) dirty = true
         setPhysicalViewportCollapsed(enabled)
         evaluateJs("if (window.setAudioOnly) window.setAudioOnly($enabled);")
     }
 
     fun setVideoSurfaceActive(active: Boolean, restoreQuality: String = "auto") {
+        if (!active) dirty = true
         setPhysicalViewportCollapsed(!active)
         evaluateJs("if (window.setVideoSurfaceActive) window.setVideoSurfaceActive($active, '${escapeJsArg(restoreQuality)}');")
     }
@@ -210,23 +224,17 @@ class PhantomPlayerController(context: Context) {
     }
 
     fun release() {
-        webView?.apply {
-            try {
-                (parent as? ViewGroup)?.removeView(this)
-                stopLoading()
-                clearHistory()
-                clearCache(false)
-                loadUrl("about:blank")
-                removeAllViews()
-                destroy()
-            } catch (_: Exception) {
-            }
-        }
+        val wv = webView
+        val wasDirty = dirty
         webView = null
         isReady = false
         pendingVideoId = null
         isSurfaceCollapsed = false
+        dirty = false
         PhantomRenderEngine.isBackgroundMode = false
+        // The WebView is NOT destroyed any more: it goes back to the warm pool so the next
+        // video starts instantly instead of cold-booting WebView + iframe API + embed again.
+        PhantomPlayerPool.recycle(this, wv, wasDirty)
         com.phantom.tube.core.util.PhantomMemoryOptimizer.trimNow(
             context = appContext,
             aggressiveGraphicsPurge = true
@@ -234,7 +242,6 @@ class PhantomPlayerController(context: Context) {
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PhantomGhostSurface(
     videoId: String,
@@ -246,100 +253,355 @@ fun PhantomGhostSurface(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            PhantomBackgroundWebView(ctx).apply {
-                setBackgroundColor(Color.BLACK)
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    databaseEnabled = false
-                    mediaPlaybackRequiresUserGesture = false
-                    cacheMode = WebSettings.LOAD_DEFAULT
-                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    allowFileAccess = false
-                    allowContentAccess = false
-                    offscreenPreRaster = false
-                    setSupportZoom(false)
-                    builtInZoomControls = false
-                    displayZoomControls = false
-                    setGeolocationEnabled(false)
-                    setNeedInitialFocus(false)
-                    textZoom = 100
-                    layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
-                    useWideViewPort = false
-                    loadWithOverviewMode = false
-                    setSupportMultipleWindows(false)
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                        safeBrowsingEnabled = false
-                    }
-
-                    // Clean Chrome User-Agent
-                    userAgentString = PhantomConfig.getUserAgent()
-                }
-
-                webChromeClient = WebChromeClient()
-
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView,
-                        request: WebResourceRequest
-                    ): Boolean {
-                        val uri = request.url ?: return true
-                        val scheme = uri.scheme?.lowercase() ?: ""
-                        if (uri.toString() == "about:blank") return false
-                        if (scheme != "https") return true
-                        val host = uri.host?.lowercase() ?: return true
-                        val isAllowedHost = host == "appassets.androidplatform.net" ||
-                            host == "youtube.com" ||
-                            host.endsWith(".youtube.com") ||
-                            host == "youtube-nocookie.com" ||
-                            host.endsWith(".youtube-nocookie.com") ||
-                            host == "youtu.be" ||
-                            host.endsWith(".googlevideo.com") ||
-                            host == "accounts.google.com" ||
-                            host == "www.google.com"
-                        return !isAllowedHost
-                    }
-
-                    override fun shouldInterceptRequest(
-                        view: WebView,
-                        request: WebResourceRequest
-                    ): WebResourceResponse? {
-                        val cleanResp = PhantomRenderEngine.intercept(request)
-                        if (cleanResp != null) return cleanResp
-
-                        return super.shouldInterceptRequest(view, request)
-                    }
-
-                    override fun onRenderProcessGone(
-                        view: WebView?,
-                        detail: android.webkit.RenderProcessGoneDetail?
-                    ): Boolean {
-                        android.util.Log.w(
-                            "PhantomPlayerView",
-                            "WebView renderer gone (didCrash=${detail?.didCrash()}, priority=${detail?.rendererPriorityAtExit()})"
-                        )
-                        controller.onRendererGone()
-                        bridge.onErrorCallback(5)
-                        return true
-                    }
-                }
-
-                addJavascriptInterface(bridge, "PhantomBridge")
-                controller.attachWebView(this)
-
-                // Load with official HTTPS domain via in-memory virtual origin
-                val startInt = startSeconds.toInt()
-                val origin = PhantomConfig.getOrigin()
-                loadUrl("$origin/engine/render?v=${Uri.encode(videoId)}&start=$startInt")
-            }
+            PhantomPlayerPool.acquire(ctx, videoId, startSeconds, controller, bridge)
         },
         update = { /* controller maintains internal state */ }
     )
+}
+
+/**
+ * JS bridge that lives as long as the pooled WebView and forwards to whichever
+ * session (PhantomPlayerBridge) currently owns the player.
+ */
+class PhantomBridgeForwarder {
+    @Volatile var target: PhantomPlayerBridge? = null
+    @Volatile var ready: Boolean = false
+
+    @JavascriptInterface
+    fun onReady() {
+        ready = true
+        target?.onReady()
+    }
+
+    @JavascriptInterface
+    fun onStateChange(state: Int) {
+        target?.onStateChange(state)
+    }
+
+    @JavascriptInterface
+    fun onTimeUpdate(videoId: String, currentTime: Float, duration: Float, bufferedFraction: Float) {
+        target?.onTimeUpdate(videoId, currentTime, duration, bufferedFraction)
+    }
+
+    @JavascriptInterface
+    fun onQualityChange(currentQuality: String, availableQualitiesJson: String) {
+        target?.onQualityChange(currentQuality, availableQualitiesJson)
+    }
+
+    @JavascriptInterface
+    fun onStoryboardSpec(spec: String) {
+        target?.onStoryboardSpec(spec)
+    }
+
+    @JavascriptInterface
+    fun onCaptionsAvailable(available: Boolean) {
+        target?.onCaptionsAvailable(available)
+    }
+
+    @JavascriptInterface
+    fun onEndscreenData(itemsJson: String) {
+        target?.onEndscreenData(itemsJson)
+    }
+
+    @JavascriptInterface
+    fun onError(errorCode: Int) {
+        target?.onError(errorCode)
+    }
+}
+
+/**
+ * Keeps ONE fully initialised player WebView alive (YouTube iframe API loaded, embed page
+ * fetched/patched, player ready, no video). Opening a video then only needs loadVideoById.
+ *
+ * The idle WebView is parked 1x1 / almost transparent inside the activity decor view so Chromium
+ * treats the page as visible and finishes initialising the iframe player.
+ */
+object PhantomPlayerPool {
+    private val main = Handler(Looper.getMainLooper())
+    private val forwarder = PhantomBridgeForwarder()
+
+    private var webView: PhantomBackgroundWebView? = null
+    private var owner: PhantomPlayerController? = null
+    private var host: java.lang.ref.WeakReference<Activity>? = null
+    private var appContext: Context? = null
+
+    private const val RESET_JS = """
+        try {
+            if (typeof player !== 'undefined' && player && typeof player.stopVideo === 'function') player.stopVideo();
+            if (window.setBackgroundMode) window.setBackgroundMode(false, false);
+            activeVideoId = '';
+            stopTimeTicker();
+            if (document.body) document.body.classList.remove('phantom-collapsed');
+        } catch (e) {}
+    """
+
+    // ---- lifecycle hooks (called from MainActivity / PhantomApp) -------------------------
+
+    fun onActivityStart(activity: Activity) {
+        host = java.lang.ref.WeakReference(activity)
+        val warm = Runnable {
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                try { prewarm(activity) } catch (_: Exception) {}
+            }
+        }
+        val decor = activity.window?.decorView
+        if (decor == null) {
+            main.post(warm)
+            return
+        }
+        // Window is already on screen (returning to the app): start warming right away.
+        if (decor.width > 0 && decor.height > 0) {
+            main.post(warm)
+            return
+        }
+        // Cold start: warm one frame after the first frame is drawn instead of waiting for
+        // the whole message queue to go idle, so the player is ready much sooner.
+        val vto = decor.viewTreeObserver
+        vto.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (vto.isAlive) vto.removeOnPreDrawListener(this)
+                decor.postOnAnimation {
+                    try { warm.run() } catch (_: Exception) {}
+                }
+                return true
+            }
+        })
+    }
+
+    fun onActivityDestroyed(activity: Activity) {
+        if (host?.get() === activity) host = null
+        val v = webView ?: return
+        if (owner == null && v.parent != null) {
+            (v.parent as? ViewGroup)?.removeView(v)
+            (v.context as? MutableContextWrapper)?.baseContext = appContext ?: return
+        }
+    }
+
+    /** Free the idle WebView on memory pressure / app hidden. Active sessions are untouched. */
+    fun trimIdle() {
+        if (owner == null) discard()
+    }
+
+    // ---- core ---------------------------------------------------------------------------
+
+    private fun prewarm(activity: Activity) {
+        if (webView == null) {
+            webView = create(activity.applicationContext, "", 0f)
+        }
+        val v = webView ?: return
+        if (owner == null && v.parent == null) park(v, activity)
+    }
+
+    fun acquire(
+        ctx: Context,
+        videoId: String,
+        startSeconds: Float,
+        controller: PhantomPlayerController,
+        bridge: PhantomPlayerBridge
+    ): WebView {
+        // A previous session was never released: drop its WebView, start clean.
+        if (owner != null && owner !== controller) discard()
+
+        var v = webView
+        val reusedWarmView = v != null
+        if (v == null) {
+            // Cold path (prewarm did not happen): load the requested video straight away.
+            v = create(ctx.applicationContext, videoId, startSeconds)
+            webView = v
+        }
+        (v.parent as? ViewGroup)?.removeView(v)
+        (v.context as? MutableContextWrapper)?.baseContext = ctx
+        v.alpha = 1f
+        v.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        v.updateRendererPriority(important = true, waivedWhenNotVisible = false)
+
+        owner = controller
+        forwarder.target = bridge
+        controller.attachWebView(v)
+        // Kick the load straight into the page: the engine queues it and starts the video
+        // the instant the player reports ready, without a round trip through Kotlin.
+        if (reusedWarmView && videoId.isNotBlank()) {
+            val safeId = videoId.replace("'", "").replace("\\", "")
+            v.evaluateJavascript(
+                "try{if(typeof window.loadVideo==='function')window.loadVideo('$safeId',$startSeconds);}catch(e){}",
+                null
+            )
+        }
+        if (forwarder.ready) {
+            // Player is already initialised: tell the session right away so it loads its video.
+            main.post { if (owner === controller) bridge.onReady() }
+        }
+        return v
+    }
+
+    fun recycle(controller: PhantomPlayerController, view: WebView?, dirty: Boolean) {
+        if (view == null) return
+        if (owner !== controller || view !== webView) {
+            destroyView(view)
+            return
+        }
+        owner = null
+        forwarder.target = null
+        (view.parent as? ViewGroup)?.removeView(view)
+
+        if (dirty || !forwarder.ready) {
+            // Quality / audio-only / captions etc. changed: don't leak that into the next video.
+            discard()
+            val act = host?.get()
+            if (act != null && !act.isFinishing && !act.isDestroyed) {
+                main.post { try { prewarm(act) } catch (_: Exception) {} }
+            }
+            return
+        }
+
+        (view as? PhantomBackgroundWebView)?.updateRendererPriority(important = false, waivedWhenNotVisible = true)
+        view.evaluateJavascript(RESET_JS, null)
+        val act = host?.get()
+        if (act != null && !act.isFinishing && !act.isDestroyed) {
+            park(view as PhantomBackgroundWebView, act)
+        } else {
+            (view.context as? MutableContextWrapper)?.baseContext = appContext ?: return
+        }
+    }
+
+    private fun park(v: PhantomBackgroundWebView, activity: Activity) {
+        val decor = activity.window?.decorView as? ViewGroup ?: return
+        (v.parent as? ViewGroup)?.removeView(v)
+        (v.context as? MutableContextWrapper)?.baseContext = activity
+        v.alpha = 0.01f
+        v.isClickable = false
+        v.isFocusable = false
+        v.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        decor.addView(v, FrameLayout.LayoutParams(1, 1))
+    }
+
+    private fun discard() {
+        val v = webView
+        webView = null
+        owner = null
+        forwarder.target = null
+        forwarder.ready = false
+        if (v != null) destroyView(v)
+    }
+
+    private fun destroyView(v: WebView) {
+        val action = Runnable {
+            try {
+                (v.parent as? ViewGroup)?.removeView(v)
+                v.stopLoading()
+                v.loadUrl("about:blank")
+                v.removeAllViews()
+                v.destroy()
+            } catch (_: Exception) {
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) action.run() else main.post(action)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun create(app: Context, videoId: String, startSeconds: Float): PhantomBackgroundWebView {
+        appContext = app
+        forwarder.ready = false
+        val view = PhantomBackgroundWebView(MutableContextWrapper(app)).apply {
+            setBackgroundColor(Color.BLACK)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = false
+                mediaPlaybackRequiresUserGesture = false
+                cacheMode = WebSettings.LOAD_DEFAULT
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                allowFileAccess = false
+                allowContentAccess = false
+                offscreenPreRaster = false
+                setSupportZoom(false)
+                builtInZoomControls = false
+                displayZoomControls = false
+                setGeolocationEnabled(false)
+                setNeedInitialFocus(false)
+                textZoom = 100
+                layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+                useWideViewPort = false
+                loadWithOverviewMode = false
+                setSupportMultipleWindows(false)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    safeBrowsingEnabled = false
+                }
+                userAgentString = PhantomConfig.getUserAgent()
+            }
+
+            webChromeClient = WebChromeClient()
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    val uri = request.url ?: return true
+                    val scheme = uri.scheme?.lowercase() ?: ""
+                    if (uri.toString() == "about:blank") return false
+                    if (scheme != "https") return true
+                    val host = uri.host?.lowercase() ?: return true
+                    val isAllowedHost = host == "appassets.androidplatform.net" ||
+                        host == "youtube.com" ||
+                        host.endsWith(".youtube.com") ||
+                        host == "youtube-nocookie.com" ||
+                        host.endsWith(".youtube-nocookie.com") ||
+                        host == "youtu.be" ||
+                        host.endsWith(".googlevideo.com") ||
+                        host == "accounts.google.com" ||
+                        host == "www.google.com"
+                    return !isAllowedHost
+                }
+
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): WebResourceResponse? {
+                    val cleanResp = PhantomRenderEngine.intercept(request)
+                    if (cleanResp != null) return cleanResp
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    android.util.Log.w(
+                        "PhantomPlayerView",
+                        "WebView renderer gone (didCrash=${detail?.didCrash()}, priority=${detail?.rendererPriorityAtExit()})"
+                    )
+                    val ctrl = owner
+                    val tgt = forwarder.target
+                    ctrl?.onRendererGone()
+                    tgt?.onErrorCallback?.invoke(5)
+                    // This WebView is dead; drop it. The next acquire()/prewarm builds a fresh one.
+                    if (view != null && view === webView) {
+                        webView = null
+                        owner = null
+                        forwarder.target = null
+                        forwarder.ready = false
+                        destroyView(view)
+                    }
+                    return true
+                }
+            }
+
+            addJavascriptInterface(forwarder, "PhantomBridge")
+            val origin = PhantomConfig.getOrigin()
+            val vid = if (videoId.isBlank()) "" else Uri.encode(videoId)
+            loadUrl("$origin/engine/render?v=$vid&start=${startSeconds.toInt()}")
+        }
+        return view
+    }
 }
 
 object PhantomRenderEngine {
@@ -366,7 +628,7 @@ object PhantomRenderEngine {
     private val httpClient: PhantomHttpClient
         get() = customHttpClient ?: defaultHttpClient
 
-    private const val MAX_CSS_CACHE_ENTRIES = 2
+    private const val MAX_CSS_CACHE_ENTRIES = 10
     private val cssCache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 
     @Volatile

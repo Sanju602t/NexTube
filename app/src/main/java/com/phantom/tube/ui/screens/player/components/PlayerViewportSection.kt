@@ -438,6 +438,12 @@ fun BoxScope.PlayerVideoViewportBox(
                 }
             )
         } else if (isSheetRendered && !isInPipMode) {
+            val swipeState = rememberPlayerSwipeState(
+                currentTimeSecProvider = currentTimeSecProvider,
+                durationSecProvider = durationSecProvider,
+                onSeekToFraction = { fraction -> onSeek(fraction) }
+            )
+
             AudioOnlyViewportOverlay(
                 isAudioOnly = isAudioOnly,
                 isControlsVisible = isControlsVisible && !isControlsLocked,
@@ -448,6 +454,13 @@ fun BoxScope.PlayerVideoViewportBox(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .then(
+                        if (isFullscreen && !isControlsLocked && !isAudioOnly) {
+                            swipeState.modifier()
+                        } else {
+                            Modifier
+                        }
+                    )
                     .pointerInput(doubleTapSeekSeconds, isControlsLocked, playerState.isPlaying) {
                         detectTapGestures(
                             onPress = {
@@ -541,6 +554,10 @@ fun BoxScope.PlayerVideoViewportBox(
                 seekAnimationSide = seekAnimationSide,
                 seekAccumulatedSeconds = seekAccumulatedSeconds
             )
+
+            if (isFullscreen) {
+                PlayerSwipeOverlay(state = swipeState)
+            }
 
             PlayerBufferingErrorOverlay(
                 isBuffering = playerState.isBuffering,

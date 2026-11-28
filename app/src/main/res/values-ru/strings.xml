@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Phantom</string>
+    <string name="app_name">NexTube</string>
 
     <!-- Navigation -->
     <string name="nav_home">Главная</string>
@@ -102,8 +102,8 @@
     <string name="settings_cache_size">Текущий размер кэша</string>
 
     <!-- Settings About -->
-    <string name="settings_section_about">О приложении Phantom</string>
-    <string name="settings_app_version">Версия Phantom</string>
+    <string name="settings_section_about">О приложении NexTube</string>
+    <string name="settings_app_version">Версия NexTube</string>
     <string name="settings_check_update">Проверить обновления</string>
     <string name="settings_github">Официальный репозиторий GitHub</string>
 
@@ -299,7 +299,7 @@
     <string name="update_dialog_prep_download">Подготовка загрузки...</string>
     <string name="update_dialog_auto_install_note">Приложение автоматически предложит установку после завершения загрузки.</string>
     <string name="update_dialog_perm_title">Требуется разрешение на установку</string>
-    <string name="update_dialog_perm_desc">Чтобы обновить Phantom автоматически, разрешите установку приложений из этого источника в настройках устройства.</string>
+    <string name="update_dialog_perm_desc">Чтобы обновить NexTube автоматически, разрешите установку приложений из этого источника в настройках устройства.</string>
     <string name="update_dialog_open_settings">Открыть настройки</string>
     <string name="update_dialog_failed_title">Ошибка обновления</string>
     <string name="update_dialog_download_failed">Не удалось скачать APK. Проверьте подключение к интернету.</string>
@@ -436,7 +436,7 @@
     <string name="crash_detail_error">Детали ошибки</string>
     <string name="crash_log_label">Журнал ошибок</string>
     <string name="crash_icon_desc">Значок ошибки</string>
-    <string name="app_logo_desc">Логотип Phantom</string>
+    <string name="app_logo_desc">Логотип NexTube</string>
     <string name="player_playlist_badge">Плейлист</string>
     <string name="player_mix_badge">Микс</string>
     <string name="settings_quality_badge_adaptive">Авто</string>

@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">Phantom</string>
-    <string name="app_brand_name" translatable="false">PHANTOM</string>
+    <string name="app_name">NexTube</string>
+    <string name="app_brand_name" translatable="false">NEXTUBE</string>
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
@@ -103,8 +103,8 @@
     <string name="settings_cache_size">Current cache size</string>
 
     <!-- Settings About -->
-    <string name="settings_section_about">About Phantom</string>
-    <string name="settings_app_version">Phantom Version</string>
+    <string name="settings_section_about">About NexTube</string>
+    <string name="settings_app_version">NexTube Version</string>
     <string name="settings_check_update">Check for Updates</string>
     <string name="settings_github">Official GitHub Repository</string>
 
@@ -300,7 +300,7 @@
     <string name="update_dialog_prep_download">Preparing download...</string>
     <string name="update_dialog_auto_install_note">The app will automatically prompt for installation once downloaded.</string>
     <string name="update_dialog_perm_title">Install Permission Required</string>
-    <string name="update_dialog_perm_desc">To update Phantom automatically, please grant install unknown apps permission in your device settings.</string>
+    <string name="update_dialog_perm_desc">To update NexTube automatically, please grant install unknown apps permission in your device settings.</string>
     <string name="update_dialog_open_settings">Open Settings</string>
     <string name="update_dialog_failed_title">Update Failed</string>
     <string name="update_dialog_download_failed">Failed to download APK. Please check your internet connection.</string>
@@ -437,7 +437,7 @@
     <string name="crash_detail_error">Error Details</string>
     <string name="crash_log_label">Error Log</string>
     <string name="crash_icon_desc">Crash Icon</string>
-    <string name="app_logo_desc">Phantom Logo</string>
+    <string name="app_logo_desc">NexTube Logo</string>
     <string name="player_playlist_badge">Playlist</string>
     <string name="player_mix_badge">Mix</string>
     <string name="settings_quality_badge_adaptive">Adaptive</string>

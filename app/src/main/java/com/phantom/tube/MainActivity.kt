@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private var isPlayerMinimized by mutableStateOf(false)
     private var isPlayerActivelyPlaying by mutableStateOf(false)
     private var pendingDeepLinkChannelId by mutableStateOf<String?>(null)
+    private var launcherReopenTick by mutableStateOf(0)
     private var hasRequestedNotificationThisSession = false
     private val playbackBackStack = mutableListOf<VideoItem>()
     private val playbackForwardStack = mutableListOf<VideoItem>()
@@ -110,6 +111,16 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { _ ->
         // Handled notification permission response
+    }
+
+    override fun onStart() {
+        super.onStart()
+        com.phantom.tube.player.PhantomPlayerPool.onActivityStart(this)
+    }
+
+    override fun onDestroy() {
+        com.phantom.tube.player.PhantomPlayerPool.onActivityDestroyed(this)
+        super.onDestroy()
     }
 
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -187,6 +198,16 @@ class MainActivity : ComponentActivity() {
                         scope.launch {
                             pagerState.animateScrollToPage(targetTab.ordinal)
                         }
+                    }
+                }
+
+                val homeFeedState = remember { com.phantom.tube.ui.screens.home.HomeFeedState() }
+
+                // App icon tapped while the app is already running: back to Home, top of feed.
+                LaunchedEffect(launcherReopenTick) {
+                    if (launcherReopenTick > 0) {
+                        navigateToTab(NavTab.HOME)
+                        homeFeedState.scrollTopTick++
                     }
                 }
 
@@ -311,7 +332,8 @@ class MainActivity : ComponentActivity() {
                                     activeChannelTitle = chTitle
                                 },
                                 onSearchClick = { navigateToTab(NavTab.SEARCH) },
-                                onSettingsClick = { isSettingsOpen = true }
+                                onSettingsClick = { isSettingsOpen = true },
+                                feedState = homeFeedState
                             )
                             NavTab.SEARCH -> SearchScreen(
                                 repository = repository,
@@ -375,6 +397,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onTabSelected = { selectedTab ->
                                 navigateToTab(selectedTab)
+                            },
+                            onTabReselected = { reselected ->
+                                if (reselected == NavTab.HOME) homeFeedState.reselectTick++
                             }
                         )
                     }
@@ -619,6 +644,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == android.content.Intent.ACTION_MAIN &&
+            intent.hasCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        ) {
+            launcherReopenTick++
+        }
         handleIncomingIntent(intent)
     }
 
