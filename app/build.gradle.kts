@@ -11,8 +11,8 @@ android {
         applicationId = "com.phantom.tube"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "2.11.12"
+        versionCode = 9
+        versionName = "2.11.27"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -124,7 +124,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.material:material-icons-core")
 
     // Testing
     testImplementation("junit:junit:4.13.2")

@@ -34,13 +34,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.phantom.tube.ui.components.PhantomIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,11 +76,14 @@ import com.phantom.tube.R
 import androidx.compose.ui.unit.sp
 import com.phantom.tube.core.image.PhantomAsyncImage
 import com.phantom.tube.core.image.PhantomImageRequest
+import com.phantom.tube.core.theme.GlassHandleColor
+import com.phantom.tube.core.theme.GlassSheetScrim
 import com.phantom.tube.core.theme.ObsidianDark
 import com.phantom.tube.core.theme.TextMuted
 import com.phantom.tube.core.theme.TextPrimary
 import com.phantom.tube.core.theme.TextSecondary
 import com.phantom.tube.core.theme.YouTubeRed
+import com.phantom.tube.core.theme.phantomGlassSheet
 import com.phantom.tube.data.download.AvailableQuality
 import com.phantom.tube.data.download.DownloadState
 import com.phantom.tube.data.download.PhantomDownloadEngine
@@ -168,32 +168,40 @@ fun DownloadFormatSheet(
         )
     }
 
+    val sheetShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = com.phantom.tube.core.theme.YouTubeSurface,
+        containerColor = Color.Transparent,
+        scrimColor = GlassSheetScrim,
         contentColor = TextPrimary,
         tonalElevation = 0.dp,
         windowInsets = WindowInsets(0, 0, 0, 0),
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 10.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFF3F3F3F))
-            )
-        }
+        shape = sheetShape,
+        dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .phantomGlassSheet(shape = sheetShape)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 28.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(GlassHandleColor)
+                )
+            }
             // HEADER BAR
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -212,7 +220,7 @@ fun DownloadFormatSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Download,
+                            imageVector = PhantomIcons.Download,
                             contentDescription = null,
                             tint = YouTubeRed,
                             modifier = Modifier.size(18.dp)
@@ -339,7 +347,7 @@ fun DownloadFormatSheet(
                             ) {
                                 FormatTabItem(
                                     title = stringResource(R.string.download_audio_tab),
-                                    icon = Icons.Default.MusicNote,
+                                    icon = PhantomIcons.MusicNote,
                                     isSelected = selectedFormatTab == 0,
                                     onClick = { selectedFormatTab = 0 },
                                     modifier = Modifier.weight(1f)
@@ -349,7 +357,7 @@ fun DownloadFormatSheet(
 
                                 FormatTabItem(
                                     title = stringResource(R.string.download_video_tab),
-                                    icon = Icons.Default.Movie,
+                                    icon = PhantomIcons.Movie,
                                     isSelected = selectedFormatTab == 1,
                                     onClick = { selectedFormatTab = 1 },
                                     modifier = Modifier.weight(1f)
@@ -562,7 +570,7 @@ fun DownloadFormatSheet(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Default.FolderOpen,
+                                            imageVector = PhantomIcons.FolderOpen,
                                             contentDescription = null,
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)
@@ -787,7 +795,7 @@ private fun QualityCardItem(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Download,
+                imageVector = PhantomIcons.Download,
                 contentDescription = stringResource(R.string.player_download),
                 tint = TextPrimary,
                 modifier = Modifier.size(15.dp)

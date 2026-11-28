@@ -1,14 +1,7 @@
 package com.phantom.tube.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,17 +14,14 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,16 +32,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.phantom.tube.R
 import com.phantom.tube.core.theme.StatusBarBezelBorderCenter
 import com.phantom.tube.core.theme.StatusBarBezelBorderEdge
 import com.phantom.tube.core.theme.SystemStatusBarColor
-import com.phantom.tube.core.theme.TextPrimary
 
 private val STATUS_BAR_CORNER_RADIUS = 16.dp
 private val STATUS_BAR_MIN_HEIGHT = 24.dp
@@ -157,21 +143,22 @@ fun PhantomTopBar(
     isVisible: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val bottomPadding by animateDpAsState(
+        targetValue = if (isVisible) 6.dp else 0.dp,
+        animationSpec = IosSpringSpecs.TopBarDp,
+        label = "top_bar_bottom_padding"
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = if (isVisible) 6.dp else 0.dp)
+            .padding(bottom = bottomPadding.coerceAtLeast(0.dp))
     ) {
         PhantomStatusBarStrip()
 
         AnimatedVisibility(
             visible = isVisible,
-            enter = expandVertically(
-                animationSpec = tween(durationMillis = 200, easing = LinearOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(durationMillis = 180)),
-            exit = shrinkVertically(
-                animationSpec = tween(durationMillis = 180, easing = FastOutLinearInEasing)
-            ) + fadeOut(animationSpec = tween(durationMillis = 140))
+            enter = PhantomMotion.TopBarEnter,
+            exit = PhantomMotion.TopBarExit
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Baris Atas: Logo & Aksi
@@ -183,27 +170,7 @@ fun PhantomTopBar(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     // Logo & Judul
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_app_logo),
-                            contentDescription = stringResource(R.string.app_logo_desc),
-                            modifier = Modifier
-                                .size(30.dp)
-                        )
-
-                        Spacer(modifier = Modifier.width(7.dp))
-
-                        Text(
-                            text = stringResource(R.string.app_brand_name),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp
-                            ),
-                            color = TextPrimary
-                        )
-                    }
+                    PhantomBrandHeader()
 
                     // Aksi: Settings + Cari
                     Row(

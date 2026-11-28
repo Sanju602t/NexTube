@@ -13,6 +13,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -65,6 +66,7 @@ import com.phantom.tube.player.offline.OfflineAudioPlayerManager
 import com.phantom.tube.player.service.PhantomMediaService
 import com.phantom.tube.ui.components.IosSpringSpecs
 import com.phantom.tube.ui.components.PhantomMiniPlayer
+import com.phantom.tube.ui.components.PhantomMotion
 import com.phantom.tube.ui.components.SleepTimerOption
 import com.phantom.tube.ui.screens.player.components.PlayerAmbientBackdrop
 import com.phantom.tube.ui.screens.player.components.PlayerPortraitSheetContent
@@ -89,6 +91,7 @@ fun PlayerScreen(
     isMinimized: Boolean = false,
     isInPipMode: Boolean = false,
     isBottomNavVisible: Boolean = true,
+    isBottomDockCompact: Boolean = false,
     onMinimize: () -> Unit = {},
     onExpand: () -> Unit = {},
     onClose: () -> Unit = {},
@@ -321,21 +324,25 @@ fun PlayerScreen(
             )
         }
 
+        val miniPlayerBottomPadding by animateDpAsState(
+            targetValue = when {
+                !isBottomNavVisible -> 12.dp
+                isBottomDockCompact -> 62.dp
+                else -> 80.dp
+            },
+            animationSpec = IosSpringSpecs.DockMorphDp,
+            label = "mini_player_bottom_padding"
+        )
+
         AnimatedVisibility(
             visible = isMinimized && !isInPipMode && !isFloatingMiniPlayer,
-            enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = IosSpringSpecs.GentleOffset
-            ) + fadeIn(animationSpec = tween(200)),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = IosSpringSpecs.GentleOffset
-            ) + fadeOut(animationSpec = tween(160)),
+            enter = PhantomMotion.MiniPlayerEnter,
+            exit = PhantomMotion.MiniPlayerExit,
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (isBottomNavVisible) 76.dp else 12.dp)
+                .padding(bottom = miniPlayerBottomPadding.coerceAtLeast(0.dp))
                 .zIndex(20f)
         ) {
             PhantomMiniPlayer(
@@ -347,12 +354,14 @@ fun PlayerScreen(
                 onExpand = onExpand,
                 onTogglePlayPause = {
                     if (session.playerState.isPlaying) {
+                        session.isResumePending = false
                         session.controller.pause()
                     } else {
                         if (!session.networkObserver.isConnected()) {
                             session.showNotice(context.getString(R.string.player_no_internet_notice))
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         } else {
+                            session.isResumePending = true
                             session.controller.play()
                         }
                     }
@@ -586,12 +595,14 @@ private fun androidx.compose.foundation.layout.BoxScope.PlayerViewportBridgeSect
         },
         onTogglePlayPause = {
             if (session.playerState.isPlaying) {
+                session.isResumePending = false
                 session.controller.pause()
             } else {
                 if (!session.networkObserver.isConnected()) {
                     session.showNotice(context.getString(R.string.player_no_internet_notice))
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 } else {
+                    session.isResumePending = true
                     session.controller.play()
                 }
             }
@@ -630,7 +641,8 @@ private fun androidx.compose.foundation.layout.BoxScope.PlayerViewportBridgeSect
             if (scrubbing && !session.isScrubbing) {
                 session.wasPlayingBeforeScrub = session.playerState.isPlaying
                 if (session.playerState.isPlaying) {
-                    session.controller.pause()
+                    session.isResumePending = false
+                    session.controller.pauseImmediate()
                 }
             }
             session.isScrubbing = scrubbing
@@ -726,6 +738,9 @@ private fun androidx.compose.foundation.layout.BoxScope.PlayerSheetsBridgeSectio
         onSleepTimerSelected = { option ->
             session.sleepTimerOption = option
             session.sleepTimerRemainingSec = if (option.seconds != null && option.seconds > 0) option.seconds else null
+            if (option == SleepTimerOption.OFF) {
+                session.controller.setFadeVolume(1.0f)
+            }
         },
         onLoopToggle = { loop ->
             session.isLoopEnabled = loop
@@ -956,7 +971,7 @@ private fun PlayerLifecycleEffects(
 
     LaunchedEffect(isOfflinePlaying) {
         if (isOfflinePlaying) {
-            session.controller.pause()
+            session.controller.pauseImmediate()
         }
     }
 
@@ -980,32 +995,88 @@ private fun PlayerLifecycleEffects(
         }
     }
 
-    LaunchedEffect(session.playerState.isPlaying, session.isAppInBackground) {
-        if (session.playerState.isPlaying && !session.isAppInBackground) {
+    LaunchedEffect(session.playerState.isPlaying, session.playerState.isBuffering, session.isAppInBackground, session.currentVideo.id) {
+        val active = session.playerState.isPlaying || session.playerState.isBuffering
+        if (active) {
             OfflineAudioPlayerManager.stop(context)
             session.lastProgressElapsedRealtime = SystemClock.elapsedRealtime()
             session.lastObservedPlaybackSec = session.currentPositionSec
-            while (session.playerState.isPlaying && !session.isAppInBackground) {
-                delay(1500L)
+            var bgRecoveryAttempts = 0
+            while ((session.playerState.isPlaying || session.playerState.isBuffering) &&
+                session.playerState.errorCode == null
+            ) {
+                delay(if (session.isAppInBackground) 5000L else 2000L)
                 val now = SystemClock.elapsedRealtime()
-                if (session.playerState.isPlaying && !session.isAppInBackground && (now - session.lastProgressElapsedRealtime > 2500L)) {
-                    if (!session.isPlaybackStalled) {
-                        session.isPlaybackStalled = true
+                val elapsedSinceProgress = now - session.lastProgressElapsedRealtime
+                if (!session.isAppInBackground) {
+                    if (session.playerState.isPlaying && elapsedSinceProgress > 2500L) {
+                        if (!session.isPlaybackStalled) {
+                            session.isPlaybackStalled = true
+                            if (!session.networkObserver.isConnected()) {
+                                session.wasPlayingBeforeOffline = true
+                            }
+                            session.playerState = session.playerState.copy(isBuffering = true)
+                            session.mediaService?.updatePlaybackState(
+                                playing = true,
+                                currentPositionMs = (session.currentPositionSec * 1000).toLong(),
+                                forceNotify = false,
+                                isBuffering = true
+                            )
+                        }
+                    }
+                } else {
+                    val thresholdMs = if (session.playerState.isBuffering) 14000L else 10000L
+                    if (elapsedSinceProgress > thresholdMs) {
                         if (!session.networkObserver.isConnected()) {
                             session.wasPlayingBeforeOffline = true
+                            if (!session.isPlaybackStalled) {
+                                session.isPlaybackStalled = true
+                                session.playerState = session.playerState.copy(isBuffering = true)
+                            }
+                        } else if (bgRecoveryAttempts < 2) {
+                            bgRecoveryAttempts++
+                            session.lastProgressElapsedRealtime = now
+                            session.controller.setIdleSuspended(false)
+                            session.controller.setBackgroundExecutionAllowed(true)
+                            session.controller.setBackgroundPriorityProtected(true)
+                            if (bgRecoveryAttempts == 1 && session.playerState.isPlaying) {
+                                session.controller.play()
+                            } else {
+                                session.controller.loadVideo(session.currentVideo.id, session.currentPositionSec)
+                            }
                         }
-                        session.playerState = session.playerState.copy(isBuffering = true)
-                        session.mediaService?.updatePlaybackState(
-                            playing = true,
-                            currentPositionMs = (session.currentPositionSec * 1000).toLong(),
-                            forceNotify = false,
-                            isBuffering = true
-                        )
+                    } else {
+                        bgRecoveryAttempts = 0
                     }
                 }
             }
-        } else if (!session.playerState.isPlaying) {
+        } else {
             session.isPlaybackStalled = false
+        }
+    }
+
+    LaunchedEffect(
+        session.isAppInBackground,
+        session.playerState.isPlaying,
+        session.playerState.isBuffering,
+        session.isResumePending
+    ) {
+        val isBgAllowed = repository.preferences?.backgroundPlaybackEnabled?.value ?: true
+        if (isBgAllowed &&
+            session.isAppInBackground &&
+            !session.playerState.isPlaying &&
+            !session.playerState.isBuffering &&
+            !session.isResumePending
+        ) {
+            delay(25_000L)
+            if (session.isAppInBackground &&
+                !session.playerState.isPlaying &&
+                !session.playerState.isBuffering &&
+                !session.isResumePending
+            ) {
+                session.controller.setBackgroundPriorityProtected(false)
+                session.controller.setIdleSuspended(true)
+            }
         }
     }
 
@@ -1015,10 +1086,16 @@ private fun PlayerLifecycleEffects(
             if (session.playerState.isPlaying) {
                 val current = (session.sleepTimerRemainingSec ?: 0) - 1
                 if (current <= 0) {
-                    session.controller.pause()
+                    session.controller.pauseImmediate()
+                    session.controller.setFadeVolume(1.0f)
                     session.sleepTimerRemainingSec = null
                     session.sleepTimerOption = SleepTimerOption.OFF
                 } else {
+                    if (current in 1..10) {
+                        session.controller.setFadeVolume(current / 10f)
+                    } else {
+                        session.controller.setFadeVolume(1.0f)
+                    }
                     session.sleepTimerRemainingSec = current
                 }
             }
@@ -1044,13 +1121,16 @@ private fun PlayerLifecycleEffects(
     LaunchedEffect(session.mediaService) {
         val service = session.mediaService ?: return@LaunchedEffect
         val lastPos = (session.currentPositionSec * 1000).toLong()
+        val isPendingLoad = session.playerState.isBuffering ||
+            (!session.playerState.isPlaying && !session.playerState.isEnded && session.playerState.errorCode == null)
         service.updateMediaInfo(
             title = session.currentVideo.title,
             channel = session.currentVideo.channelTitle,
             durationMs = (session.currentDurationSec * 1000).toLong(),
             playing = session.playerState.isPlaying,
             thumbnailUrl = session.currentVideo.thumbnailUrl,
-            currentPositionMs = lastPos
+            currentPositionMs = lastPos,
+            isBuffering = isPendingLoad
         )
     }
 
@@ -1080,10 +1160,12 @@ private fun PlayerLifecycleEffects(
             playbackSpeed = session.playerState.playbackSpeed
         )
         session.appliedDefaultsVideoId = null
+        session.recordedHistoryVideoId = null
         session.dismissSponsorPill()
         session.sponsorSegments = emptyList()
         session.lastRecordedPositionSec = 0f
         session.isPlaybackStalled = false
+        session.isResumePending = false
         session.lastProgressElapsedRealtime = SystemClock.elapsedRealtime()
         session.lastObservedPlaybackSec = 0f
         session.storyboardData = null
@@ -1131,7 +1213,8 @@ private fun PlayerLifecycleEffects(
             durationMs = 0L,
             playing = true,
             thumbnailUrl = video.thumbnailUrl,
-            currentPositionMs = lastPos
+            currentPositionMs = lastPos,
+            isBuffering = true
         )
 
         launch {
@@ -1175,23 +1258,31 @@ private fun PlayerLifecycleEffects(
                     channelAvatarUrl = nextData.currentVideo.channelAvatarUrl.ifBlank { video.channelAvatarUrl },
                     durationText = nextData.currentVideo.durationText.ifBlank { video.durationText }
                 )
-                if (video.title.isBlank() && enrichedVideo.title.isNotBlank()) {
-                    if (session.currentPositionSec > 0.5f || lastPos > 0L) {
-                        val posMs = if (session.currentPositionSec > 0.5f) (session.currentPositionSec * 1000).toLong() else lastPos
-                        repository.recordWatch(
-                            video = enrichedVideo,
-                            positionMs = posMs,
-                            durationMs = (session.currentDurationSec * 1000).toLong()
-                        )
-                    }
+                val shouldUpdateEnrichedHistory = enrichedVideo.title.isNotBlank() &&
+                    repository.preferences?.pauseWatchHistory?.value != true && (
+                    session.recordedHistoryVideoId == video.id ||
+                        session.playerState.isPlaying ||
+                        (video.title.isBlank() && (session.currentPositionSec > 0.5f || lastPos > 0L))
+                    )
+                if (shouldUpdateEnrichedHistory) {
+                    val posMs = if (session.currentPositionSec > 0.5f) (session.currentPositionSec * 1000).toLong() else lastPos
+                    session.recordedHistoryVideoId = video.id
+                    repository.recordWatch(
+                        video = enrichedVideo,
+                        positionMs = posMs,
+                        durationMs = (session.currentDurationSec * 1000).toLong()
+                    )
                 }
+                val isPendingLoad = session.playerState.isBuffering ||
+                    (!session.playerState.isPlaying && !session.playerState.isEnded && session.playerState.errorCode == null)
                 session.mediaService?.updateMediaInfo(
                     title = enrichedVideo.title,
                     channel = enrichedVideo.channelTitle,
                     durationMs = (session.currentDurationSec * 1000).toLong(),
                     playing = session.playerState.isPlaying,
                     thumbnailUrl = enrichedVideo.thumbnailUrl,
-                    currentPositionMs = (session.currentPositionSec * 1000).toLong()
+                    currentPositionMs = (session.currentPositionSec * 1000).toLong(),
+                    isBuffering = isPendingLoad
                 )
                 session.recommendedVideos = nextData.recommendations.filter { it.id != video.id }
                 session.recContinuationToken = nextData.recommendationsContinuationToken
@@ -1286,9 +1377,10 @@ private fun PlayerLifecycleEffects(
             session.dragOffsetY = 0f
             session.portraitDragPx = 0f
             if (!session.isAudioOnly) {
-                val restoreQ = session.playerState.currentQuality.ifBlank {
-                    repository.preferences?.defaultQuality?.value ?: "auto"
-                }
+                val restoreQ = session.playerState.currentQuality
+                    .takeIf { it.isNotBlank() && it != "tiny" }
+                    ?: session.qualityBeforeBackground.takeIf { it.isNotBlank() && it != "tiny" }
+                    ?: (repository.preferences?.defaultQuality?.value ?: "auto")
                 session.controller.setVideoSurfaceActive(true, restoreQ)
             }
             try {
@@ -1416,20 +1508,40 @@ private fun PlayerMediaServiceEffect(session: PlayerSessionState) {
                         if (!session.networkObserver.isConnected()) {
                             session.showNotice(context.getString(R.string.player_no_internet_notice))
                         } else {
+                            session.isPlaybackStalled = false
+                            session.lastProgressElapsedRealtime = SystemClock.elapsedRealtime()
+                            session.isResumePending = true
+                            session.controller.setIdleSuspended(false)
+                            session.controller.setBackgroundExecutionAllowed(true)
                             session.controller.setBackgroundPriorityProtected(true)
                             session.controller.play()
                         }
                     }
                     onPauseAction = {
+                        session.isResumePending = false
                         session.controller.pause()
                         if (session.isAppInBackground) {
                             session.controller.setBackgroundPriorityProtected(false)
+                            com.phantom.tube.core.util.PhantomMemoryOptimizer.trimNow(
+                                context = context,
+                                aggressiveGraphicsPurge = false
+                            )
                         }
                     }
-                    onNextAction = { session.playNext() }
-                    onPreviousAction = { session.playPrevious() }
+                    onNextAction = {
+                        session.controller.setIdleSuspended(false)
+                        session.controller.setBackgroundExecutionAllowed(true)
+                        session.controller.setBackgroundPriorityProtected(true)
+                        session.playNext()
+                    }
+                    onPreviousAction = {
+                        session.controller.setIdleSuspended(false)
+                        session.controller.setBackgroundExecutionAllowed(true)
+                        session.controller.setBackgroundPriorityProtected(true)
+                        session.playPrevious()
+                    }
                     onOfflineTimeoutAction = {
-                        session.controller.pause()
+                        session.controller.pauseImmediate()
                         session.isOfflineWaiting = false
                         session.wasPlayingBeforeOffline = false
                         session.showNotice(context.getString(R.string.player_stopped_offline_timeout))
@@ -1509,15 +1621,22 @@ private fun PlayerMediaServiceEffect(session: PlayerSessionState) {
                             }
                         }
                         if (!isBgAllowed) {
+                            session.controller.setBackgroundExecutionAllowed(false)
                             session.controller.setBackgroundPriorityProtected(false)
                             session.controller.setBackgroundMode(backgrounded = true, keepSponsorTick = false)
-                            session.controller.pause()
+                            session.controller.pauseImmediate()
+                            session.controller.setIdleSuspended(true)
                         } else {
+                            val currentQ = session.playerState.currentQuality
+                            if (currentQ.isNotBlank() && currentQ != "tiny") {
+                                session.qualityBeforeBackground = currentQ
+                            }
                             val activePlayback = session.playerState.isPlaying || session.playerState.isBuffering
+                            session.controller.setBackgroundExecutionAllowed(true)
                             session.controller.setBackgroundPriorityProtected(activePlayback)
                             session.controller.setBackgroundMode(
                                 backgrounded = true,
-                                keepSponsorTick = session.hasPendingSponsorSegments()
+                                keepSponsorTick = activePlayback && session.hasPendingSponsorSegments()
                             )
                             session.controller.setVideoSurfaceActive(false)
                         }
@@ -1526,15 +1645,18 @@ private fun PlayerMediaServiceEffect(session: PlayerSessionState) {
                 Lifecycle.Event.ON_START -> {
                     session.isAppInBackground = false
                     session.lastProgressElapsedRealtime = SystemClock.elapsedRealtime()
+                    session.controller.setIdleSuspended(false)
+                    session.controller.setBackgroundExecutionAllowed(true)
                     session.controller.setBackgroundPriorityProtected(true)
                     session.controller.setBackgroundMode(backgrounded = false, keepSponsorTick = false)
                     if (session.storyboardData == null) {
                         session.controller.requestStoryboard()
                     }
                     if (!session.isAudioOnly) {
-                        val restoreQ = session.playerState.currentQuality.ifBlank {
-                            repository.preferences?.defaultQuality?.value ?: "auto"
-                        }
+                        val restoreQ = session.qualityBeforeBackground
+                            .takeIf { it.isNotBlank() && it != "tiny" }
+                            ?: session.playerState.currentQuality.takeIf { it.isNotBlank() && it != "tiny" }
+                            ?: (repository.preferences?.defaultQuality?.value ?: "auto")
                         session.controller.setVideoSurfaceActive(true, restoreQ)
                     }
                 }

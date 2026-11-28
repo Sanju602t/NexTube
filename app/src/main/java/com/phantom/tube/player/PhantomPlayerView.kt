@@ -33,6 +33,11 @@ class PhantomBackgroundWebView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : WebView(context, attrs, defStyleAttr) {
 
+    @Volatile
+    var allowBackgroundExecution: Boolean = true
+
+    private var isIdleSuspended: Boolean = false
+
     init {
         // Render directly to the hardware-accelerated window surface without allocating a duplicate offscreen FBO texture
         setLayerType(View.LAYER_TYPE_NONE, null)
@@ -51,15 +56,45 @@ class PhantomBackgroundWebView @JvmOverloads constructor(
         }
     }
 
+    fun suspendForIdleBackground() {
+        allowBackgroundExecution = false
+        if (isIdleSuspended) return
+        isIdleSuspended = true
+        updateRendererPriority(important = false, waivedWhenNotVisible = true)
+        try {
+            super.onWindowVisibilityChanged(View.GONE)
+            super.onPause()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun resumeFromIdleBackground() {
+        if (!isIdleSuspended) return
+        isIdleSuspended = false
+        try {
+            super.onWindowVisibilityChanged(View.VISIBLE)
+            super.onResume()
+            resumeTimers()
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onWindowVisibilityChanged(visibility: Int) {
-        // Intercept GONE/INVISIBLE so Chromium WebView WebContents::WasHidden() does not suspend
-        // active <video> playback when the app enters background; JS/CSS 1x1 collapse handles GPU savings.
-        super.onWindowVisibilityChanged(View.VISIBLE)
+        // Keep WebContents visible while background playback session is allowed so Chromium does not
+        // suspend WebMediaPlayer or MSE decoding on background pause/track transitions.
+        if (visibility == View.VISIBLE || allowBackgroundExecution) {
+            super.onWindowVisibilityChanged(View.VISIBLE)
+        } else {
+            super.onWindowVisibilityChanged(visibility)
+        }
     }
 
     override fun onPause() {
-        // Do NOT pause Chromium media or timers when activity is in background
-        resumeTimers()
+        if (allowBackgroundExecution) {
+            resumeTimers()
+        } else {
+            super.onPause()
+        }
     }
 }
 
@@ -87,19 +122,58 @@ class PhantomPlayerController(context: Context) {
         isRendererProtected = null
     }
 
+    fun setBackgroundExecutionAllowed(allowed: Boolean) {
+        val target = webView as? PhantomBackgroundWebView ?: return
+        target.allowBackgroundExecution = allowed
+        if (allowed) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                target.resumeFromIdleBackground()
+            } else {
+                target.post { target.resumeFromIdleBackground() }
+            }
+        }
+    }
+
+    fun setIdleSuspended(suspended: Boolean) {
+        val target = webView as? PhantomBackgroundWebView ?: return
+        val applyAction = {
+            if (suspended) {
+                isRendererProtected = false
+                target.suspendForIdleBackground()
+                com.phantom.tube.core.util.PhantomMemoryOptimizer.trimNow(
+                    context = appContext,
+                    aggressiveGraphicsPurge = false
+                )
+            } else {
+                target.resumeFromIdleBackground()
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyAction()
+        } else {
+            target.post(applyAction)
+        }
+    }
+
     fun setBackgroundPriorityProtected(protected: Boolean) {
         if (isRendererProtected == protected) return
         isRendererProtected = protected
         val target = webView as? PhantomBackgroundWebView ?: return
-        target.post {
+        val applyPriority = {
             try {
                 if (protected) {
+                    target.resumeFromIdleBackground()
                     target.updateRendererPriority(important = true, waivedWhenNotVisible = false)
                 } else {
                     target.updateRendererPriority(important = false, waivedWhenNotVisible = true)
                 }
             } catch (_: Exception) {
             }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyPriority()
+        } else {
+            target.post(applyPriority)
         }
     }
 
@@ -140,6 +214,8 @@ class PhantomPlayerController(context: Context) {
     }
 
     fun loadVideo(videoId: String, startSeconds: Float = 0f) {
+        setIdleSuspended(false)
+        setBackgroundPriorityProtected(true)
         if (isReady && webView != null) {
             evaluateJs("window.loadVideo('${escapeJsArg(videoId)}', $startSeconds);")
         } else {
@@ -149,14 +225,26 @@ class PhantomPlayerController(context: Context) {
     }
 
     fun play() {
+        setIdleSuspended(false)
+        setBackgroundPriorityProtected(true)
         evaluateJs("window.playVideo();")
     }
 
     fun pause() {
-        evaluateJs("window.pauseVideo();")
+        evaluateJs("window.pauseVideo(false);")
+    }
+
+    fun pauseImmediate() {
+        evaluateJs("window.pauseVideo(true);")
+    }
+
+    fun setFadeVolume(ratio: Float) {
+        val clamped = ratio.coerceIn(0f, 1f)
+        evaluateJs("if (window.setFadeVolume) window.setFadeVolume($clamped);")
     }
 
     fun seekTo(seconds: Float) {
+        setIdleSuspended(false)
         evaluateJs("window.seekTo($seconds);")
     }
 
@@ -535,7 +623,8 @@ object PhantomPlayerPool {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                     safeBrowsingEnabled = false
                 }
-                userAgentString = PhantomConfig.getUserAgent()
+                // Clean device WebView User-Agent while preserving native OS and Chromium versions
+                userAgentString = PhantomConfig.buildCleanWebViewUserAgent(userAgentString)
             }
 
             webChromeClient = WebChromeClient()

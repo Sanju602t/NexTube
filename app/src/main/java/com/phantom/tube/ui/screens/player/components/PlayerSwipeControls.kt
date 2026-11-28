@@ -25,12 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.BrightnessHigh
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material3.Icon
+import com.phantom.tube.ui.components.PhantomIcons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -294,7 +290,7 @@ fun BoxScope.PlayerSwipeOverlay(state: PlayerSwipeState) {
             PlayerSwipeMode.SEEK -> {
                 val delta = state.seekDeltaSeconds.roundToInt()
                 SwipeFeedbackPill(
-                    icon = if (delta >= 0) Icons.Filled.FastForward else Icons.Filled.FastRewind,
+                    icon = if (delta >= 0) PhantomIcons.FastForward else PhantomIcons.FastRewind,
                     primaryText = (if (delta >= 0) "+" else "-") +
                         formatPlayerSeconds(abs(delta).toLong()),
                     secondaryText = "${formatPlayerSeconds(state.seekTargetSeconds.toLong())} / " +
@@ -303,13 +299,13 @@ fun BoxScope.PlayerSwipeOverlay(state: PlayerSwipeState) {
             }
 
             PlayerSwipeMode.BRIGHTNESS -> SwipeFeedbackPill(
-                icon = Icons.Filled.BrightnessHigh,
+                icon = PhantomIcons.BrightnessHigh,
                 primaryText = "${(state.level * 100f).roundToInt()}%",
                 level = state.level
             )
 
             PlayerSwipeMode.VOLUME -> SwipeFeedbackPill(
-                icon = Icons.AutoMirrored.Filled.VolumeUp,
+                icon = PhantomIcons.VolumeUp,
                 primaryText = "${(state.level * 100f).roundToInt()}%",
                 level = state.level
             )
