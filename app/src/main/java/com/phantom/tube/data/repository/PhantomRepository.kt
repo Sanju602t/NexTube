@@ -91,13 +91,13 @@ class PhantomRepository(
     /** Broad, rotating queries that add variety to the Home "Semua" feed. */
     private val discoveryQueries = listOf(
         "trending",
-        "popular music",
         "gaming videos",
         "funny videos",
         "technology",
         "movie trailers",
         "sports highlights",
-        "documentary"
+        "documentary",
+        "science explained"
     )
 
     private fun discoveryQuery(seed: Int): String {
@@ -251,6 +251,8 @@ class PhantomRepository(
         }
 
         // 4. Fetch recommendations in parallel, plus a fresh discovery page for variety.
+        // Discovery runs on every page (not only the first) so a music-heavy history cannot
+        // turn the whole feed into songs.
         val discoveryKey = discoveryQuery(historyIndex * 3 + refreshNonce)
         val recs: Triple<NextQueue?, NextQueue?, List<VideoItem>> = coroutineScope {
             val jobA = async { innerTubeClient.fetchWatchNext(targetA.videoId) }
@@ -258,7 +260,6 @@ class PhantomRepository(
                 async { innerTubeClient.fetchWatchNext(targetB.videoId) }
             } else null
             val jobDiscovery = async {
-                if (historyIndex != 0) return@async emptyList<VideoItem>()
                 try {
                     innerTubeClient.fetchFeedPage(query = discoveryKey).videos
                 } catch (e: CancellationException) {
@@ -407,20 +408,30 @@ class PhantomRepository(
         }
 
         // 7. Variety: mix in different channels from the discovery page so Home never shows
-        // the same kind of video again and again. One discovery video follows every 3 core ones.
+        // the same kind of video again and again. Discovery videos from another category than
+        // the dominant one (e.g. music after a listening session) go first; then one follows
+        // every 2 core ones so the feed alternates topics.
+        val categoryCounts = blendedVideos.groupingBy { RecoEngine.categorize(it) }.eachCount()
+        val dominantCategory = categoryCounts.maxByOrNull { it.value }
+            ?.takeIf { it.value * 2 >= blendedVideos.size.coerceAtLeast(1) }
+            ?.key
         val usedChannels = blendedVideos
             .map { it.channelTitle.trim().lowercase() }
             .filter { it.isNotBlank() }
             .toMutableSet()
-        val varietyPicks = mutableListOf<VideoItem>()
+        val freshPicks = mutableListOf<VideoItem>()
+        val sameTopicPicks = mutableListOf<VideoItem>()
         for (candidate in discoveryRaw) {
+            if (freshPicks.size >= 14) break
             if (candidate.id.isBlank() || candidate.isPlaylist) continue
             if (candidate.id in seenIds) continue
+            val isDominant = dominantCategory != null && RecoEngine.categorize(candidate) == dominantCategory
+            if (isDominant && sameTopicPicks.size >= 4) continue
             val channelKey = candidate.channelTitle.trim().lowercase()
             if (channelKey.isBlank() || !usedChannels.add(channelKey)) continue
-            varietyPicks.add(candidate)
-            if (varietyPicks.size >= 8) break
+            if (isDominant) sameTopicPicks.add(candidate) else freshPicks.add(candidate)
         }
+        val varietyPicks = (freshPicks + sameTopicPicks).take(14)
         val finalVideos = if (varietyPicks.isEmpty()) {
             blendedVideos.toList()
         } else {
@@ -428,7 +439,7 @@ class PhantomRepository(
             var pickIndex = 0
             blendedVideos.forEachIndexed { index, video ->
                 mixed.add(video)
-                if ((index + 1) % 3 == 0 && pickIndex < varietyPicks.size) {
+                if ((index + 1) % 2 == 0 && pickIndex < varietyPicks.size) {
                     mixed.add(varietyPicks[pickIndex++])
                 }
             }

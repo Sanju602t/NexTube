@@ -69,7 +69,7 @@ object PhantomDownloader {
         val repository: PhantomRepository
     ) {
         val videoId: String = video.id
-        val formatLabel: String = if (quality.formatType == "audio") "MP3" else "MP4"
+        @Volatile var formatLabel: String = if (quality.formatType == "audio") "M4A" else "MP4"
 
         @Volatile var cancelled = false
         @Volatile var paused = false
@@ -82,6 +82,8 @@ object PhantomDownloader {
         @Volatile var displayPath = ""
         @Volatile var contentUri: Uri? = null
         @Volatile var notificationId = 0
+        @Volatile var directUserAgent = ""
+        @Volatile var contentLength = 0L
     }
 
     fun getDownloadState(videoId: String): DownloadState {
@@ -205,7 +207,21 @@ object PhantomDownloader {
                     runtime.url = dlRes.url
                     runtime.suggestedFileName = dlRes.filename
                     runtime.mimeType = dlRes.mimeType
-                    publishState(runtime, DownloadState.Downloading(quality.label, 0, 0L, 0L))
+                    runtime.directUserAgent = dlRes.userAgent
+                    runtime.contentLength = dlRes.contentLength
+                    runtime.formatLabel = when {
+                        quality.formatType == "audio" -> if (dlRes.mimeType.contains("mpeg", ignoreCase = true)) "MP3" else "M4A"
+                        else -> "MP4"
+                    }
+                    publishState(
+                        runtime,
+                        DownloadState.Downloading(
+                            qualityLabel = quality.label,
+                            percent = 0,
+                            bytesDownloaded = 0L,
+                            totalBytes = runtime.contentLength
+                        )
+                    )
 
                     val downloadRes = performDownload(runtime)
                     downloadRes.onSuccess { fileInfo ->
@@ -224,7 +240,7 @@ object PhantomDownloader {
                             title = video.title.ifBlank { fileInfo.fileName },
                             channelTitle = video.channelTitle,
                             thumbnailUrl = video.thumbnailUrl,
-                            format = if (quality.formatType == "audio") "MP3" else "MP4",
+                            format = runtime.formatLabel,
                             qualityLabel = quality.label,
                             fileName = fileInfo.fileName,
                             fileUri = fileInfo.fileUri,
@@ -362,7 +378,11 @@ object PhantomDownloader {
             val notificationManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             val isAudio = runtime.mimeType.contains("audio", ignoreCase = true)
-            val ext = if (isAudio) ".mp3" else ".mp4"
+            val ext = when {
+                isAudio && runtime.mimeType.contains("mpeg", ignoreCase = true) -> ".mp3"
+                isAudio -> ".m4a"
+                else -> ".mp4"
+            }
 
             var cleanName = runtime.suggestedFileName.trim()
                 .replace("[\\\\/:*?\"<>|]".toRegex(), "_")
@@ -416,8 +436,13 @@ object PhantomDownloader {
                 try {
                     val offset = runtime.resumeOffset
                     val requestBuilder = HttpRequest.Builder().url(runtime.url).apply {
-                        header("Referer", referer)
-                        header("User-Agent", userAgent)
+                        if (runtime.directUserAgent.isNotBlank()) {
+                            // googlevideo URLs only work with the same client UA that resolved them.
+                            header("User-Agent", runtime.directUserAgent)
+                        } else {
+                            header("Referer", referer)
+                            header("User-Agent", userAgent)
+                        }
                         if (offset > 0) header("Range", "bytes=$offset-")
                     }
                     response = httpClient.newCall(requestBuilder.build()).execute()
@@ -452,7 +477,12 @@ object PhantomDownloader {
                         }
                         runtime.resumeOffset = 0L
                     }
-                    val length = body.contentLength()
+                    val bodyLength = body.contentLength()
+                    val length = when {
+                        bodyLength > 0L -> bodyLength
+                        runtime.contentLength > 0L -> (runtime.contentLength - baseOffset).coerceAtLeast(0L)
+                        else -> 0L
+                    }
                     val totalBytes = if (baseOffset > 0L && length > 0L) length + baseOffset else length
                     runtime.totalBytes = if (totalBytes > 0L) totalBytes else 0L
                     updateNotification(

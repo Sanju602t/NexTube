@@ -7,6 +7,7 @@ import com.phantom.tube.core.config.PhantomConfig
 import com.phantom.tube.core.network.HttpFormBody
 import com.phantom.tube.core.network.HttpRequest
 import com.phantom.tube.core.network.PhantomHttpClient
+import com.phantom.tube.data.innertube.PlayerStreamResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -93,11 +94,36 @@ object PhantomDownloadEngine {
         val defaultConvertError = context?.getString(R.string.download_error_convert)
             ?: "Failed to process video conversion"
 
+        // Step 0: resolve the stream on device through InnerTube (no third-party converter).
+        // This is the main path now: the old cnv.cx converter endpoint is blocked/dead.
+        val direct = try {
+            PlayerStreamResolver.resolveDownload(
+                videoId = videoId,
+                formatType = quality.formatType,
+                qualityValue = quality.qualityValue,
+                httpClient = client
+            )
+        } catch (_: Exception) {
+            null
+        }
+        if (direct != null) {
+            val base = "NexTube_${videoId}_${direct.qualityLabel.replace(' ', '_')}" + direct.fileExtension
+            return@withContext Result.success(
+                DownloadResult(
+                    url = direct.url,
+                    filename = base,
+                    mimeType = direct.mimeType,
+                    contentLength = direct.contentLength,
+                    userAgent = direct.userAgent
+                )
+            )
+        }
+
         val referer = PhantomConfig.getDownloadReferer()
         val origin = PhantomConfig.getDownloadOrigin()
         val userAgent = PhantomConfig.getUserAgent()
 
-        // Auto-retry hingga 3 percobaan
+        // Fallback: old converter endpoint. Auto-retry hingga 3 percobaan
         for (attempt in 1..3) {
             try {
                 // Step 1: Request conversion token key

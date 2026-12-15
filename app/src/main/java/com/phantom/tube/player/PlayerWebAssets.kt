@@ -207,6 +207,8 @@ object PlayerWebAssets {
         var preloadSeq = 0;
         var maxPreviousCache = 2;
         var preloadTtlMs = 180000;
+        var pendingPreload = null;
+        var preloadCreateTimer = null;
         var fallbackVideo = null;
 
         var tag = document.createElement('script');
@@ -305,11 +307,23 @@ object PlayerWebAssets {
                             try {
                                 slot.ready = true;
                                 if (ev && ev.target) {
-                                    try { ev.target.mute(); } catch(e) {}
+                                    var tp = ev.target;
+                                    try { tp.mute(); } catch(e) {}
                                     try {
-                                        var f = ev.target.getIframe ? ev.target.getIframe() : null;
+                                        var f = tp.getIframe ? tp.getIframe() : null;
                                         if (f) { slot.iframe = f; markPreloadIframe(f); }
                                     } catch(e) {}
+                                    // Warm the buffer muted for a moment, then go back to 0 so the
+                                    // swap starts at once without playing the whole clip hidden.
+                                    try { tp.playVideo(); } catch(e) {}
+                                    setTimeout(function() {
+                                        try {
+                                            if (preloadSlots[id] && preloadSlots[id].player === tp) {
+                                                tp.pauseVideo();
+                                                tp.seekTo(0, true);
+                                            }
+                                        } catch(e) {}
+                                    }, 1400);
                                 }
                             } catch(e) {}
                         },
@@ -328,41 +342,73 @@ object PlayerWebAssets {
         window.preloadShorts = function(ids, keepPrev) {
             try {
                 maxPreviousCache = (typeof keepPrev === 'number') ? keepPrev : 2;
-                if (!window.YT || !YT.Player) return;
                 var list = ids || [];
-                var wanted = {};
-                for (var i = 0; i < list.length; i++) {
-                    var id = list[i];
-                    if (!id || id === activeVideoId) continue;
-                    wanted[id] = true;
-                    if (preloadSlots[id] && preloadSlots[id].player) {
-                        preloadSlots[id].ts = Date.now();
-                        preloadSlots[id].previous = false;
-                    } else {
-                        createPreloadSlot(id, false);
-                    }
+                if (!window.YT || !YT.Player || !window.__phantomPlayerReady) {
+                    // Player/API not up yet: keep the request and run it once the engine is ready.
+                    pendingPreload = { ids: list, keepPrev: maxPreviousCache };
+                    return;
                 }
-                var now = Date.now();
-                var keys = Object.keys(preloadSlots);
-                var prevKept = 0;
-                keys.sort(function(a, b) { return (preloadSlots[b].ts || 0) - (preloadSlots[a].ts || 0); });
-                for (var k = 0; k < keys.length; k++) {
-                    var key = keys[k];
-                    var slot = preloadSlots[key];
-                    if (!slot) continue;
-                    if (wanted[key]) continue;
-                    if (key === activeVideoId) {
-                        destroyPreloadSlot(key);
-                        continue;
-                    }
-                    if (slot.previous && now - (slot.ts || 0) <= preloadTtlMs && prevKept < maxPreviousCache) {
-                        prevKept++;
-                        continue;
-                    }
-                    destroyPreloadSlot(key);
-                }
+                pendingPreload = null;
+                applyPreloadShorts(list);
             } catch(e) {}
         };
+
+        window.clearPreloadShorts = function() {
+            try {
+                if (preloadCreateTimer) { clearTimeout(preloadCreateTimer); preloadCreateTimer = null; }
+                pendingPreload = null;
+                var keys = Object.keys(preloadSlots);
+                for (var i = 0; i < keys.length; i++) destroyPreloadSlot(keys[i]);
+            } catch(e) {}
+        };
+
+        function applyPreloadShorts(list) {
+            if (!window.YT || !YT.Player) return;
+            var wanted = {};
+            var toCreate = [];
+            for (var i = 0; i < list.length; i++) {
+                var id = list[i];
+                if (!id || id === activeVideoId) continue;
+                wanted[id] = true;
+                if (preloadSlots[id] && preloadSlots[id].player) {
+                    preloadSlots[id].ts = Date.now();
+                    preloadSlots[id].previous = false;
+                } else {
+                    toCreate.push(id);
+                }
+            }
+            var now = Date.now();
+            var keys = Object.keys(preloadSlots);
+            var prevKept = 0;
+            keys.sort(function(a, b) { return (preloadSlots[b].ts || 0) - (preloadSlots[a].ts || 0); });
+            for (var k = 0; k < keys.length; k++) {
+                var key = keys[k];
+                var slot = preloadSlots[key];
+                if (!slot) continue;
+                if (wanted[key]) continue;
+                if (key === activeVideoId) {
+                    destroyPreloadSlot(key);
+                    continue;
+                }
+                if (slot.previous && now - (slot.ts || 0) <= preloadTtlMs && prevKept < maxPreviousCache) {
+                    prevKept++;
+                    continue;
+                }
+                destroyPreloadSlot(key);
+            }
+            // Create the hidden players one by one so the active reel keeps the network
+            // and CPU first instead of racing four cold iframes at the same moment.
+            if (preloadCreateTimer) { clearTimeout(preloadCreateTimer); preloadCreateTimer = null; }
+            var nextIndex = 0;
+            function createNext() {
+                preloadCreateTimer = null;
+                if (nextIndex >= toCreate.length) return;
+                var nextId = toCreate[nextIndex++];
+                if (!preloadSlots[nextId] && nextId !== activeVideoId) createPreloadSlot(nextId, false);
+                if (nextIndex < toCreate.length) preloadCreateTimer = setTimeout(createNext, 220);
+            }
+            if (toCreate.length > 0) preloadCreateTimer = setTimeout(createNext, 80);
+        }
 
         function swapToPreloaded(videoId, startSec) {
             var slot = preloadSlots[videoId];
@@ -697,6 +743,14 @@ object PlayerWebAssets {
                 window.loadVideo(queuedId, queuedStart);
             } else if (event.target && typeof event.target.playVideo === 'function') {
                 event.target.playVideo();
+            }
+            if (pendingPreload) {
+                // Preload requests from the short feed waited for the engine: apply them now.
+                var pp = pendingPreload;
+                pendingPreload = null;
+                setTimeout(function() {
+                    try { applyPreloadShorts(pp.ids || []); } catch(e) {}
+                }, 300);
             }
         }
 

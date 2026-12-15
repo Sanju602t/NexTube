@@ -159,7 +159,7 @@ fun DownloadsScreen(
         downloads.filter { item ->
             val matchesFilter = when (selectedFilter) {
                 DownloadFilter.ALL -> true
-                DownloadFilter.AUDIO -> item.format.equals("MP3", ignoreCase = true)
+                DownloadFilter.AUDIO -> isAudioFormat(item.format)
                 DownloadFilter.VIDEO -> item.format.equals("MP4", ignoreCase = true)
             }
             val matchesQuery = if (searchQuery.isBlank()) true else {
@@ -176,7 +176,7 @@ fun DownloadsScreen(
     }
 
     val audioTracks = remember(downloads) {
-        downloads.filter { it.format.equals("MP3", ignoreCase = true) }
+        downloads.filter { isAudioFormat(it.format) }
     }
     val audioCount = audioTracks.size
     val videoCount = remember(downloads) {
@@ -554,7 +554,7 @@ fun DownloadsScreen(
                         }
                     }
                     items(filteredList, key = { it.id }) { item ->
-                        val isAudio = item.format.equals("MP3", ignoreCase = true)
+                        val isAudio = isAudioFormat(item.format)
                         val isCurrentActive = isAudio && activeTrack?.id == item.id
 
                         DownloadItemRow(
@@ -935,7 +935,7 @@ private fun DownloadItemRow(
 ) {
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
-    val isAudio = item.format.equals("MP3", ignoreCase = true)
+    val isAudio = isAudioFormat(item.format)
     val sizeMb = String.format(Locale.getDefault(), "%.1f MB", item.fileSize / (1024f * 1024f))
     val rowShape = remember { RoundedCornerShape(14.dp) }
     val menuShape = remember { RoundedCornerShape(14.dp) }
@@ -1111,6 +1111,9 @@ private fun DownloadItemRow(
     }
 }
 
+private fun isAudioFormat(format: String): Boolean =
+    format.equals("MP3", ignoreCase = true) || format.equals("M4A", ignoreCase = true)
+
 private fun openInExternalPlayer(context: Context, item: DownloadEntity) {
     try {
         val uri = com.phantom.tube.data.download.PhantomDownloader.resolveSafeContentUri(
@@ -1118,7 +1121,7 @@ private fun openInExternalPlayer(context: Context, item: DownloadEntity) {
             rawUriString = item.fileUri,
             fallbackFilePath = item.filePath
         ) ?: throw IllegalStateException("File URI unavailable")
-        val mimeType = if (item.format.equals("MP3", ignoreCase = true)) "audio/*" else "video/*"
+        val mimeType = if (isAudioFormat(item.format)) "audio/*" else "video/*"
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1139,7 +1142,7 @@ private fun shareMediaFile(context: Context, item: DownloadEntity) {
             rawUriString = item.fileUri,
             fallbackFilePath = item.filePath
         ) ?: throw IllegalStateException("File URI unavailable")
-        val mimeType = if (item.format.equals("MP3", ignoreCase = true)) "audio/*" else "video/*"
+        val mimeType = if (isAudioFormat(item.format)) "audio/*" else "video/*"
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)

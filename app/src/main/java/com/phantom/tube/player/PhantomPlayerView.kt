@@ -104,6 +104,8 @@ class PhantomPlayerController(context: Context) {
     private var isReady = false
     private var pendingVideoId: String? = null
     private var pendingStartSeconds: Float = 0f
+    private var pendingPreloadIds: List<String> = emptyList()
+    private var pendingPreloadKeepPrevious: Int = 2
     private var isSurfaceCollapsed = false
 
     private var isRendererProtected: Boolean? = null
@@ -185,8 +187,15 @@ class PhantomPlayerController(context: Context) {
     }
 
     fun preloadShorts(videoIds: List<String>, keepPrevious: Int = 2) {
-        val json = org.json.JSONArray(videoIds).toString()
-        evaluateJs("if (window.preloadShorts) window.preloadShorts($json, $keepPrevious);")
+        if (videoIds.isEmpty()) return
+        if (isReady && webView != null) {
+            val json = org.json.JSONArray(videoIds).toString()
+            evaluateJs("if (window.preloadShorts) window.preloadShorts($json, $keepPrevious);")
+        } else {
+            // Engine still booting: remember the request and send it when ready.
+            pendingPreloadIds = videoIds
+            pendingPreloadKeepPrevious = keepPrevious
+        }
     }
 
     fun setBackgroundMode(backgrounded: Boolean, keepSponsorTick: Boolean) {
@@ -201,6 +210,11 @@ class PhantomPlayerController(context: Context) {
             loadVideo(targetId, pendingStartSeconds)
             pendingVideoId = null
             pendingStartSeconds = 0f
+        }
+        val preloadIds = pendingPreloadIds
+        if (preloadIds.isNotEmpty()) {
+            pendingPreloadIds = emptyList()
+            preloadShorts(preloadIds, pendingPreloadKeepPrevious)
         }
     }
 
@@ -329,6 +343,7 @@ class PhantomPlayerController(context: Context) {
         webView = null
         isReady = false
         pendingVideoId = null
+        pendingPreloadIds = emptyList()
         isSurfaceCollapsed = false
         dirty = false
         PhantomRenderEngine.isBackgroundMode = false
@@ -445,6 +460,7 @@ object PhantomPlayerPool {
         try {
             if (typeof player !== 'undefined' && player && typeof player.stopVideo === 'function') player.stopVideo();
             if (window.setBackgroundMode) window.setBackgroundMode(false, false);
+            if (window.clearPreloadShorts) window.clearPreloadShorts();
             activeVideoId = '';
             stopTimeTicker();
             if (document.body) document.body.classList.remove('phantom-collapsed');

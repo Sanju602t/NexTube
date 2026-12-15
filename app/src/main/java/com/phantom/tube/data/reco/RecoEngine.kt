@@ -318,7 +318,10 @@ class RecoEngine(
             }.sortedByDescending { it.score }
 
             val total = scored.size
-            val defaultCap = floor(config.maxCategoryShare.coerceIn(0.05f, 1f) * total).toInt().coerceAtLeast(1)
+            // Hard safety cap: one category (e.g. music after a listening session) never takes
+            // more than half of any feed page, even when the user picked "Focused".
+            val effectiveShare = minOf(config.maxCategoryShare.coerceIn(0.05f, 1f), 0.5f)
+            val defaultCap = floor(effectiveShare * total).toInt().coerceAtLeast(1)
             val boredomCaps = HashMap<String, Int>()
             sessionSkips.forEach { (cat, skips) ->
                 // 3+ skipped items of one category: temporarily lower its share.
@@ -334,6 +337,8 @@ class RecoEngine(
             val remaining = scored.toMutableList()
             val categoryCounts = HashMap<String, Int>()
             val exploreEvery = config.exploreEvery.coerceIn(2, 50)
+            var lastCategory = ""
+            var categoryStreak = 0
 
             while (remaining.isNotEmpty()) {
                 val slot = result.size
@@ -342,11 +347,19 @@ class RecoEngine(
                     val b = channelKeyOf(result[result.size - 2])
                     if (a == b) a else ""
                 } else ""
-                fun allowed(item: Scored): Boolean {
+                fun allowedCore(item: Scored): Boolean {
                     val cap = boredomCaps[item.category] ?: defaultCap
                     val count = categoryCounts[item.category] ?: 0
                     if (count >= cap) return false
                     if (prevChannel.isNotEmpty() && item.channel == prevChannel) return false
+                    return true
+                }
+                fun allowed(item: Scored): Boolean {
+                    if (!allowedCore(item)) return false
+                    // Never three videos of the same category in a row while other topics exist.
+                    if (categoryStreak >= 2 && item.category == lastCategory &&
+                        remaining.any { it.category != lastCategory && allowedCore(it) }
+                    ) return false
                     return true
                 }
                 val isExploreSlot = exploreEvery > 0 && (slot + 1) % exploreEvery == 0
@@ -369,6 +382,12 @@ class RecoEngine(
                 }
                 val picked = remaining.removeAt(pickedIndex)
                 categoryCounts[picked.category] = (categoryCounts[picked.category] ?: 0) + 1
+                if (picked.category == lastCategory) {
+                    categoryStreak++
+                } else {
+                    lastCategory = picked.category
+                    categoryStreak = 1
+                }
                 result.add(picked.video)
             }
             pinned + result

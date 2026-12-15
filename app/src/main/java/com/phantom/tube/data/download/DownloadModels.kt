@@ -11,7 +11,10 @@ data class AvailableQuality(
 data class DownloadResult(
     val url: String,
     val filename: String,
-    val mimeType: String
+    val mimeType: String,
+    val contentLength: Long = 0L,
+    /** Non-blank when the URL is a direct googlevideo stream that needs its own User-Agent. */
+    val userAgent: String = ""
 )
 
 sealed class DownloadState {
