@@ -76,9 +76,14 @@ import com.phantom.tube.R
 import androidx.compose.ui.unit.sp
 import com.phantom.tube.core.image.PhantomAsyncImage
 import com.phantom.tube.core.image.PhantomImageRequest
+import com.phantom.tube.core.theme.AvatarPlaceholderBg
+import com.phantom.tube.core.theme.CardBackground
+import com.phantom.tube.core.theme.ControlSurfaceMuted
+import com.phantom.tube.core.theme.GlassBorderLight
 import com.phantom.tube.core.theme.GlassHandleColor
 import com.phantom.tube.core.theme.GlassSheetScrim
 import com.phantom.tube.core.theme.ObsidianDark
+import com.phantom.tube.core.theme.ProgressTrackDark
 import com.phantom.tube.core.theme.TextMuted
 import com.phantom.tube.core.theme.TextPrimary
 import com.phantom.tube.core.theme.TextSecondary
@@ -253,8 +258,8 @@ fun DownloadFormatSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF1E1E1E))
-                    .border(1.dp, Color(0xFF2C2C2C), RoundedCornerShape(12.dp))
+                    .background(CardBackground)
+                    .border(1.dp, ControlSurfaceMuted, RoundedCornerShape(12.dp))
                     .padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -342,7 +347,7 @@ fun DownloadFormatSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF1E1E1E))
+                                    .background(CardBackground)
                                     .padding(4.dp)
                             ) {
                                 FormatTabItem(
@@ -385,7 +390,7 @@ fun DownloadFormatSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF1E1E1E))
+                                .background(CardBackground)
                                 .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -410,6 +415,30 @@ fun DownloadFormatSheet(
                         }
                     }
 
+                    is DownloadState.Paused -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(CardBackground)
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = stringResource(R.string.downloads_paused),
+                                color = TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (state.percent >= 0) "${state.percent}%" else state.qualityLabel,
+                                color = TextMuted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
                     is DownloadState.Downloading -> {
                         val locale = Locale.getDefault()
                         val downloadedMb = String.format(locale, "%.1f", state.bytesDownloaded / (1024f * 1024f))
@@ -419,7 +448,7 @@ fun DownloadFormatSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF1E1E1E))
+                                .background(CardBackground)
                                 .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -453,7 +482,7 @@ fun DownloadFormatSheet(
                                         .height(8.dp)
                                         .clip(RoundedCornerShape(4.dp)),
                                     color = YouTubeRed,
-                                    trackColor = Color(0xFF333333)
+                                    trackColor = ProgressTrackDark
                                 )
                             } else {
                                 LinearProgressIndicator(
@@ -462,7 +491,7 @@ fun DownloadFormatSheet(
                                         .height(8.dp)
                                         .clip(RoundedCornerShape(4.dp)),
                                     color = YouTubeRed,
-                                    trackColor = Color(0xFF333333)
+                                    trackColor = ProgressTrackDark
                                 )
                             }
 
@@ -481,7 +510,7 @@ fun DownloadFormatSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF1E1E1E))
+                                .background(CardBackground)
                                 .border(1.dp, Color(0xFF2E4834), RoundedCornerShape(16.dp))
                                 .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -540,7 +569,7 @@ fun DownloadFormatSheet(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF2C2C2C))
+                                        .background(ControlSurfaceMuted)
                                         .iosBounceClick { onDismiss() }
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center
@@ -593,7 +622,7 @@ fun DownloadFormatSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF1E1E1E))
+                                .background(CardBackground)
                                 .border(1.dp, Color(0xFF4A2525), RoundedCornerShape(16.dp))
                                 .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -636,7 +665,7 @@ fun DownloadFormatSheet(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF2C2C2C))
+                                    .background(ControlSurfaceMuted)
                                     .iosBounceClick { PhantomDownloader.resetDownloadState(video.id) }
                                     .padding(horizontal = 20.dp, vertical = 9.dp)
                             ) {
@@ -744,8 +773,8 @@ private fun QualityCardItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF1E1E1E))
-            .border(1.dp, Color(0xFF2A2A2A), RoundedCornerShape(12.dp))
+            .background(CardBackground)
+            .border(1.dp, ControlSurfaceMuted, RoundedCornerShape(12.dp))
             .iosBounceClick { onSelect() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -758,7 +787,7 @@ private fun QualityCardItem(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF2A2A2A))
+                    .background(ControlSurfaceMuted)
                     .padding(horizontal = 7.dp, vertical = 4.dp)
             ) {
                 Text(
@@ -791,7 +820,7 @@ private fun QualityCardItem(
             modifier = Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF272727)),
+                .background(AvatarPlaceholderBg),
             contentAlignment = Alignment.Center
         ) {
             Icon(

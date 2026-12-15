@@ -316,7 +316,13 @@ fun PhantomVideoCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    // The channel name line opens the channel, like the avatar.
+                    modifier = if (onChannelClick != null && targetChannelId.isNotBlank()) {
+                        Modifier.iosBounceClick(scaleDown = 0.99f) { onChannelClick(targetChannelId) }
+                    } else {
+                        Modifier
+                    }
                 )
             }
 

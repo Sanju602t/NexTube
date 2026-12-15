@@ -8,11 +8,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.phantom.tube"
+        applicationId = "com.nextube.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "2.11.27"
+        versionCode = 21
+        versionName = "2.11.39"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

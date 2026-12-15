@@ -76,6 +76,16 @@ class PhantomPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_PIP, enabled).apply()
     }
 
+    private val _themeMode = MutableStateFlow(
+        prefs.getString(KEY_THEME_MODE, THEME_MODE_YOUTUBE) ?: THEME_MODE_YOUTUBE
+    )
+    val themeMode: StateFlow<String> = _themeMode.asStateFlow()
+
+    fun setThemeMode(mode: String) {
+        _themeMode.value = mode
+        prefs.edit().putString(KEY_THEME_MODE, mode).apply()
+    }
+
     private val _miniPlayerStyle = MutableStateFlow(
         prefs.getString(KEY_MINIPLAYER_STYLE, MINIPLAYER_STYLE_FLOATING) ?: MINIPLAYER_STYLE_FLOATING
     )
@@ -278,6 +288,11 @@ class PhantomPreferences(context: Context) {
 
         const val MINIPLAYER_STYLE_BAR = "bar"
         const val MINIPLAYER_STYLE_FLOATING = "floating"
+
+        private const val KEY_THEME_MODE = "pref_theme_mode"
+        const val THEME_MODE_DARK = "dark"
+        const val THEME_MODE_DAY = "day"
+        const val THEME_MODE_YOUTUBE = "youtube"
 
         private const val KEY_SPONSORBLOCK_ENABLED = "pref_sb_enabled"
         private const val KEY_SPONSORBLOCK_AUTO_SKIP = "pref_sb_auto_skip"

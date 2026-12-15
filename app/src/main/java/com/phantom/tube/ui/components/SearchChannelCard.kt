@@ -49,6 +49,7 @@ import com.phantom.tube.core.theme.CardBorder
 import com.phantom.tube.core.theme.ControlSurfaceMuted
 import com.phantom.tube.core.theme.TextMuted
 import com.phantom.tube.core.theme.TextPrimary
+import com.phantom.tube.core.theme.YouTubeDark
 import com.phantom.tube.core.theme.TextSecondary
 import com.phantom.tube.core.theme.VerifiedBadgeTint
 import com.phantom.tube.data.innertube.cache.ChannelAvatarCache
@@ -209,7 +210,7 @@ fun SearchChannelCard(
                     .testTag("search_channel_sub_${channel.id}")
                     .clip(RoundedCornerShape(24.dp))
                     .background(
-                        if (isSubscribed) ControlSurfaceMuted else Color.White
+                        if (isSubscribed) ControlSurfaceMuted else TextPrimary
                     )
                     .clickable {
                         scope.launch {
@@ -235,20 +236,20 @@ fun SearchChannelCard(
                         Icon(
                             imageVector = PhantomIcons.NotificationsActive,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = TextPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.channel_subscribed),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                     } else {
                         Text(
                             text = stringResource(R.string.channel_subscribe),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.Black
+                            color = YouTubeDark
                         )
                     }
                 }

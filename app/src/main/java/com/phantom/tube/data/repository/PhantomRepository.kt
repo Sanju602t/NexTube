@@ -25,6 +25,7 @@ import com.phantom.tube.core.util.LocaleHelper
 import com.phantom.tube.core.util.RegionHelper
 import com.phantom.tube.data.innertube.cache.ChannelAvatarCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -77,6 +78,23 @@ class PhantomRepository(
             val shift = (refreshNonce % videos.size).let { if (it == 0) 1 else it }
             videos.drop(shift) + videos.take(shift)
         }
+    }
+
+    /** Broad, rotating queries that add variety to the Home "Semua" feed. */
+    private val discoveryQueries = listOf(
+        "trending",
+        "popular music",
+        "gaming videos",
+        "funny videos",
+        "technology",
+        "movie trailers",
+        "sports highlights",
+        "documentary"
+    )
+
+    private fun discoveryQuery(seed: Int): String {
+        val index = ((seed % discoveryQueries.size) + discoveryQueries.size) % discoveryQueries.size
+        return discoveryQueries[index]
     }
 
     suspend fun getHomeRecommendations(
@@ -224,15 +242,29 @@ class PhantomRepository(
                 ?: otherSeeds.firstOrNull()
         }
 
-        // 4. Fetch recommendations in parallel
-        val (nextQueueA, nextQueueB) = coroutineScope {
+        // 4. Fetch recommendations in parallel, plus a fresh discovery page for variety.
+        val discoveryKey = discoveryQuery(historyIndex * 3 + refreshNonce)
+        val recs: Triple<NextQueue?, NextQueue?, List<VideoItem>> = coroutineScope {
             val jobA = async { innerTubeClient.fetchWatchNext(targetA.videoId) }
             val jobB = if (targetB != null && targetB.videoId != targetA.videoId) {
                 async { innerTubeClient.fetchWatchNext(targetB.videoId) }
             } else null
+            val jobDiscovery = async {
+                if (historyIndex != 0) return@async emptyList<VideoItem>()
+                try {
+                    innerTubeClient.fetchFeedPage(query = discoveryKey).videos
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList<VideoItem>()
+                }
+            }
 
-            Pair(jobA.await(), jobB?.await())
+            Triple(jobA.await(), jobB?.await(), jobDiscovery.await())
         }
+        val nextQueueA = recs.first
+        val nextQueueB = recs.second
+        val discoveryRaw = recs.third
 
         val rawListA = nextQueueA?.recommendations ?: emptyList()
         val rawListB = nextQueueB?.recommendations ?: emptyList()
@@ -366,7 +398,37 @@ class PhantomRepository(
             "feed_start"
         }
 
-        return FeedResult(videos = blendedVideos, continuationToken = nextToken)
+        // 7. Variety: mix in different channels from the discovery page so Home never shows
+        // the same kind of video again and again. One discovery video follows every 3 core ones.
+        val usedChannels = blendedVideos
+            .map { it.channelTitle.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toMutableSet()
+        val varietyPicks = mutableListOf<VideoItem>()
+        for (candidate in discoveryRaw) {
+            if (candidate.id.isBlank() || candidate.isPlaylist) continue
+            if (candidate.id in seenIds) continue
+            val channelKey = candidate.channelTitle.trim().lowercase()
+            if (channelKey.isBlank() || !usedChannels.add(channelKey)) continue
+            varietyPicks.add(candidate)
+            if (varietyPicks.size >= 8) break
+        }
+        val finalVideos = if (varietyPicks.isEmpty()) {
+            blendedVideos.toList()
+        } else {
+            val mixed = mutableListOf<VideoItem>()
+            var pickIndex = 0
+            blendedVideos.forEachIndexed { index, video ->
+                mixed.add(video)
+                if ((index + 1) % 3 == 0 && pickIndex < varietyPicks.size) {
+                    mixed.add(varietyPicks[pickIndex++])
+                }
+            }
+            while (pickIndex < varietyPicks.size) mixed.add(varietyPicks[pickIndex++])
+            mixed
+        }
+
+        return FeedResult(videos = finalVideos, continuationToken = nextToken)
     }
 
     suspend fun getFeedPage(
@@ -402,6 +464,149 @@ class PhantomRepository(
         continuation: String? = null
     ): FeedResult {
         return innerTubeClient.searchPage(query, params, continuation)
+    }
+
+    /** Shorts feed page. Only the Shorts shelf of the response is used, never long videos. */
+    suspend fun shortsPage(continuation: String? = null): FeedResult {
+        return innerTubeClient.fetchShortsFeedPage(
+            query = "#shorts",
+            continuation = continuation
+        )
+    }
+
+    /** Queries mixed for the reels-style Shorts feed. No long-video watch history is used. */
+    private val reelsQueries = listOf(
+        "trending shorts",
+        "viral shorts",
+        "funny shorts",
+        "dance shorts",
+        "#shorts",
+        "new shorts"
+    )
+
+    /**
+     * Reels-style Shorts feed: mixes several Shorts queries so the feed stays fresh and never
+     * fills up with the long videos the user watched. Only the Shorts shelf is used.
+     */
+    suspend fun getReelsPage(continuation: String? = null): FeedResult {
+        if (!continuation.isNullOrBlank()) return shortsPage(continuation)
+        val batches = coroutineScope {
+            reelsQueries.shuffled().take(3).map { query ->
+                async {
+                    try {
+                        innerTubeClient.fetchShortsFeedPage(query = query)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        FeedResult()
+                    }
+                }
+            }.awaitAll()
+        }
+        val lists = batches.map { it.videos }.filter { it.isNotEmpty() }
+        if (lists.isEmpty()) return FeedResult(errorMessage = batches.firstOrNull()?.errorMessage)
+        val merged = LinkedHashMap<String, VideoItem>()
+        val longest = lists.maxOf { it.size }
+        for (index in 0 until longest) {
+            for (list in lists) {
+                val video = list.getOrNull(index) ?: continue
+                merged.putIfAbsent(video.id, video)
+            }
+        }
+        return FeedResult(
+            videos = merged.values.toList(),
+            continuationToken = batches.firstOrNull { !it.continuationToken.isNullOrBlank() }?.continuationToken
+        )
+    }
+
+    /**
+     * Shorts feed with a personal boost: shorts from the channels the user watches most go first.
+     */
+    suspend fun getPersonalizedShortsPage(continuation: String? = null): FeedResult {
+        val base = shortsPage(continuation)
+        if (!continuation.isNullOrBlank()) return base
+        val recent = try {
+            watchHistoryDao.getRecentWatched(limit = 15)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (recent.isEmpty()) return base
+        val topChannels = recent
+            .map { it.channelTitle.trim() }
+            .filter { it.isNotBlank() }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .map { it.key }
+            .take(2)
+        if (topChannels.isEmpty()) return base
+        val personal = coroutineScope {
+            topChannels.map { channel ->
+                async {
+                    try {
+                        innerTubeClient.fetchShortsFeedPage(query = "#shorts $channel").videos
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll()
+        }.flatten()
+        if (personal.isEmpty()) return base
+        val watchedIds = recent.map { it.videoId }.toSet()
+        val merged = LinkedHashMap<String, VideoItem>()
+        personal.forEach { video -> merged[video.id] = video }
+        base.videos.forEach { video ->
+            if (video.id !in watchedIds) merged.putIfAbsent(video.id, video)
+        }
+        if (merged.size <= base.videos.size) return base
+        return base.copy(videos = merged.values.toList())
+    }
+
+    /**
+     * Music feed. A null [query] means "For you": songs from the channels the user watches most.
+     * Results from watched channels move to the front for named genres too.
+     */
+    suspend fun getMusicFeed(query: String? = null): List<VideoItem> {
+        val recent = try {
+            watchHistoryDao.getRecentWatched(limit = 15)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val topChannels = recent
+            .map { it.channelTitle.trim() }
+            .filter { it.isNotBlank() }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .map { it.key }
+            .take(2)
+
+        val results = if (query.isNullOrBlank()) {
+            val personal = if (topChannels.isEmpty()) emptyList() else coroutineScope {
+                topChannels.map { channel ->
+                    async {
+                        try {
+                            innerTubeClient.search("$channel songs")
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    }
+                }.awaitAll()
+            }.flatten()
+            if (personal.isEmpty()) innerTubeClient.search("trending songs") else personal
+        } else {
+            innerTubeClient.search(query)
+        }
+        if (results.isEmpty()) return emptyList()
+        val preferredChannels = topChannels.map { it.lowercase() }.toSet()
+        val (boosted, rest) = results.partition { video ->
+            video.channelTitle.trim().lowercase() in preferredChannels
+        }
+        return (boosted + rest)
+            .distinctBy { it.id }
+            .filter { it.id.isNotBlank() && !it.isPlaylist }
     }
 
     suspend fun getSuggestions(query: String): List<String> {

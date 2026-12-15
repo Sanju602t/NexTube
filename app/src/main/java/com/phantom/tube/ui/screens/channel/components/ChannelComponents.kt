@@ -387,12 +387,12 @@ fun ChannelHeaderSection(
         Spacer(modifier = Modifier.height(10.dp))
 
         val subBgColor by animateColorAsState(
-            targetValue = if (isSubscribed) GlassSurface else Color.White,
+            targetValue = if (isSubscribed) GlassSurface else TextPrimary,
             animationSpec = IosSpringSpecs.ColorFade,
             label = "sub_btn_bg"
         )
         val subTextColor by animateColorAsState(
-            targetValue = if (isSubscribed) TextPrimary else Color.Black,
+            targetValue = if (isSubscribed) TextPrimary else YouTubeDark,
             animationSpec = IosSpringSpecs.ColorFade,
             label = "sub_btn_txt"
         )

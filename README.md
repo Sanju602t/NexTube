@@ -1,11 +1,11 @@
 # Phantom Tube (PhantomTube APK) — Official Repository
 
-**Phantom Tube** (also known as **PhantomTube**) is an official open-source, lightweight, privacy-focused alternative YouTube video and background music streaming client for Android (`com.phantom.tube`), built with 100% pure Kotlin and Jetpack Compose.
+**Phantom Tube** (also known as **PhantomTube**) is an official open-source, lightweight, privacy-focused alternative YouTube video and background music streaming client for Android (`com.nextube.app`), built with 100% pure Kotlin and Jetpack Compose.
 
 - **Official GitHub Repository:** [https://github.com/Fiki-io/PhantomTube](https://github.com/Fiki-io/PhantomTube)
 - **Download Latest Phantom Tube APK:** [GitHub Releases](https://github.com/Fiki-io/PhantomTube/releases)
 - **Official Telegram Community:** [t.me/phantomtubeofficial](https://t.me/phantomtubeofficial)
-- **Android Package ID:** `com.phantom.tube`
+- **Android Package ID:** `com.nextube.app`
 - **Binary Footprint:** ~1.5 MB APK | Active Heap Usage: < 80 MB RAM
 - **License:** MIT
 
@@ -148,7 +148,7 @@ com.phantom.tube/
 
 ## Specifications
 
-- **Package Name:** `com.phantom.tube`
+- **Package Name:** `com.nextube.app`
 - **Minimum Android Version:** Android 8.0 (API Level 26)
 - **Target Android Version:** Android 14 (API Level 34)
 - **Application Binary Size:** ~1.6 MB

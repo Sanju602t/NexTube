@@ -64,6 +64,9 @@ class PhantomApp : Application(), PhantomImageLoaderFactory {
         PhantomCrashHandler.install(this)
         database = PhantomDatabase.getInstance(this)
         preferences = PhantomPreferences(this)
+        com.phantom.tube.core.theme.PhantomThemeState.set(
+            com.phantom.tube.core.theme.ThemeMode.fromKey(preferences.themeMode.value)
+        )
         com.phantom.tube.player.PhantomRenderEngine.init(sharedHttpClient)
         val innerTube = InnerTubeClient(httpClient = sharedHttpClient)
         ChannelAvatarCache.init(innerTube)

@@ -15,7 +15,8 @@ data class VideoItem(
     val durationText: String = "",
     val durationSeconds: Long = 0L,
     val playlistId: String? = null,
-    val isPlaylist: Boolean = false
+    val isPlaylist: Boolean = false,
+    val isShort: Boolean = false
 )
 
 @Immutable

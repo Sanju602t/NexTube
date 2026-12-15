@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phantom.tube.R
+import com.phantom.tube.core.theme.BubbleDockActive
 import com.phantom.tube.core.theme.BubbleDockAmbientShadow
 import com.phantom.tube.core.theme.BubbleDockBg
 import com.phantom.tube.core.theme.BubbleDockBgBottom
@@ -77,7 +77,8 @@ enum class NavTab(
     val unselectedIcon: ImageVector
 ) {
     HOME(R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home),
-    SEARCH(R.string.nav_search, Icons.Filled.Search, Icons.Filled.Search),
+    SHORTS(R.string.nav_shorts, PhantomIcons.VideoLibrary, PhantomIcons.VideoLibrary),
+    MUSIC(R.string.nav_music, PhantomIcons.MusicNote, PhantomIcons.MusicNote),
     HISTORY(R.string.nav_history, PhantomIcons.History, PhantomIcons.History),
     SUBSCRIPTION(R.string.nav_library, PhantomIcons.Subscriptions, PhantomIcons.SubscriptionsOutlined)
 }
@@ -290,13 +291,13 @@ fun BubbleBottomNav(
                         )
 
                         val iconColor by animateColorAsState(
-                            targetValue = if (isSelected) TextPrimary else TextSecondary,
+                            targetValue = if (isSelected) BubbleDockActive else TextSecondary,
                             animationSpec = IosSpringSpecs.ColorFade,
                             label = "tab_icon_color"
                         )
 
                         val textColor by animateColorAsState(
-                            targetValue = if (isSelected) TextPrimary else TextSecondary,
+                            targetValue = if (isSelected) BubbleDockActive else TextSecondary,
                             animationSpec = IosSpringSpecs.ColorFade,
                             label = "tab_text_color"
                         )

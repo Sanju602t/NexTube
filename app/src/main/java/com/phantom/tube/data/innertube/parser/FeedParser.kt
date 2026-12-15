@@ -11,6 +11,7 @@ object FeedParser {
 
     private val VI_ID_REGEX = Regex("""/vi/([a-zA-Z0-9_-]{11})/""")
     private val BROWSE_UC_ID_REGEX = Regex("""\"browseId\":\s*\"(UC[a-zA-Z0-9_-]{22})\"""")
+    private val HEAVY_KEYS = setOf("inlinePlayerData", "stackedFrameData")
 
     fun parseSearchResults(jsonString: String): List<VideoItem> {
         return parseFeedWithContinuation(jsonString).videos
@@ -144,6 +145,137 @@ object FeedParser {
             videos = items,
             channels = channels,
             continuationToken = continuationToken
+        )
+    }
+
+    private val SHORTS_URL_REGEX = Regex("""/shorts/([a-zA-Z0-9_-]{11})""")
+
+    /**
+     * Shorts feed page. Reads the `shortsLockupViewModel` shelf of a search response, so the
+     * result holds Shorts only (long videos in the same response are ignored).
+     */
+    fun parseShortsWithContinuation(jsonString: String): FeedResult {
+        val items = mutableListOf<VideoItem>()
+        var continuationToken: String? = null
+        try {
+            val root = JSONObject(jsonString)
+            collectShorts(root, items)
+            continuationToken = findContinuationToken(root)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        return FeedResult(
+            videos = items.distinctBy { it.id },
+            continuationToken = continuationToken
+        )
+    }
+
+    private fun collectShorts(node: Any?, out: MutableList<VideoItem>) {
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject("shortsLockupViewModel")?.let { vm ->
+                    parseShortsLockup(vm)?.let { out.add(it) }
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (key == "shortsLockupViewModel" || HEAVY_KEYS.contains(key)) continue
+                    collectShorts(node.opt(key), out)
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    collectShorts(node.opt(i), out)
+                }
+            }
+        }
+    }
+
+    private fun findContinuationToken(node: Any?): String? {
+        var token: String? = null
+        when (node) {
+            is JSONObject -> {
+                val tokenObj = node.optJSONObject("continuationItemRenderer")
+                    ?.optJSONObject("continuationEndpoint")
+                    ?.optJSONObject("continuationCommand")
+                    ?.optString("token")
+                if (!tokenObj.isNullOrBlank()) token = tokenObj
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (key == "continuationItemRenderer" || HEAVY_KEYS.contains(key)) continue
+                    findContinuationToken(node.opt(key))?.let { token = it }
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    findContinuationToken(node.opt(i))?.let { token = it }
+                }
+            }
+        }
+        return token
+    }
+
+    private fun parseShortsLockup(vm: JSONObject): VideoItem? {
+        val reel = vm.optJSONObject("onTap")
+            ?.optJSONObject("innertubeCommand")
+            ?.optJSONObject("reelWatchEndpoint")
+        var videoId = reel?.optString("videoId").orEmpty()
+        if (videoId.isBlank()) {
+            videoId = vm.optString("entityId").removePrefix("shorts-shelf-item-")
+        }
+        if (videoId.isBlank()) {
+            val match = SHORTS_URL_REGEX.find(vm.toString())
+            if (match != null) videoId = match.groupValues[1]
+        }
+        if (videoId.isBlank()) return null
+
+        val overlay = vm.optJSONObject("overlayMetadata")
+        val fallbackTitle = vm.optString("accessibilityText")
+            .substringBefore(",")
+            .substringBefore(" - play Short")
+            .trim()
+        val title = overlay?.optJSONObject("primaryText")
+            ?.optString("content")
+            .orEmpty()
+            .ifBlank { fallbackTitle }
+
+        var thumbnail = "https://i.ytimg.com/vi/$videoId/frame0.jpg"
+        val thumbnails = reel?.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+        if (thumbnails != null && thumbnails.length() > 0) {
+            var bestUrl = ""
+            var bestWidth = 0
+            for (i in 0 until thumbnails.length()) {
+                val src = thumbnails.optJSONObject(i) ?: continue
+                val url = src.optString("url")
+                val width = src.optInt("width", 0)
+                if (url.isNotBlank() && width >= bestWidth) {
+                    bestUrl = url
+                    bestWidth = width
+                }
+            }
+            if (bestUrl.isNotBlank()) thumbnail = InnerTubeHelpers.normalizeUrl(bestUrl)
+        }
+
+        val metaParts = overlay?.optJSONObject("secondRow")?.optJSONArray("metadataParts")
+        val metaText = buildList {
+            if (metaParts != null) {
+                for (i in 0 until metaParts.length()) {
+                    val text = metaParts.optJSONObject(i)
+                        ?.optJSONObject("text")
+                        ?.optString("content")
+                        .orEmpty()
+                    if (text.isNotBlank()) add(text)
+                }
+            }
+        }.joinToString(" · ")
+
+        return VideoItem(
+            id = videoId,
+            title = title,
+            thumbnailUrl = thumbnail,
+            viewCountText = metaText,
+            isShort = true
         )
     }
 

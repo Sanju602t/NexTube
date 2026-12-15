@@ -52,8 +52,9 @@ import androidx.compose.ui.res.stringResource
 import com.phantom.tube.R
 import com.phantom.tube.core.image.PhantomAsyncImage
 import com.phantom.tube.core.image.PhantomImageRequest
+import com.phantom.tube.core.theme.ControlSurfaceMuted
 import com.phantom.tube.core.theme.MiniMediaPlaceholderBg
-import com.phantom.tube.core.theme.OverlayButtonTint
+import com.phantom.tube.core.theme.ProgressTrackDark
 import com.phantom.tube.core.theme.TextPrimary
 import com.phantom.tube.core.theme.TextSecondary
 import com.phantom.tube.core.theme.YouTubeRed
@@ -264,7 +265,7 @@ fun PhantomMiniPlayer(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(OverlayButtonTint),
+                            .background(ControlSurfaceMuted),
                         contentAlignment = Alignment.Center
                     ) {
                         AnimatedContent(
@@ -275,7 +276,7 @@ fun PhantomMiniPlayer(
                             Icon(
                                 imageVector = if (playing) PhantomIcons.Pause else Icons.Default.PlayArrow,
                                 contentDescription = stringResource(if (playing) R.string.player_pause else R.string.player_play),
-                                tint = Color.White,
+                                tint = TextPrimary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -324,7 +325,7 @@ fun PhantomMiniPlayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp)
-                    .background(Color.White.copy(alpha = 0.12f))
+                    .background(ProgressTrackDark)
                     .drawBehind {
                         val current = currentTimeSecProvider?.invoke() ?: currentTimeSec
                         val duration = durationSecProvider?.invoke() ?: durationSec

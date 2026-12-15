@@ -492,9 +492,9 @@ class PlayerSessionState(
         onReadyCallback = {
             runOnMain {
                 controller.onReady()
-                if (isCaptionsEnabled) {
-                    controller.setCaptionsEnabled(true)
-                }
+                // Always push the caption state. The player page keeps the previous
+                // video's caption lock CSS, so staying silent left captions forced on.
+                controller.setCaptionsEnabled(isCaptionsEnabled)
             }
         },
         onStoryboardSpecCallback = { spec ->
@@ -530,6 +530,7 @@ class PlayerSessionState(
                         }
                         if (appliedDefaultsVideoId != currentVideo.id) {
                             appliedDefaultsVideoId = currentVideo.id
+                            controller.setCaptionsEnabled(isCaptionsEnabled)
                             val targetSpeed = playerState.playbackSpeed
                             if (targetSpeed != 1.0f) {
                                 controller.setPlaybackRate(targetSpeed)

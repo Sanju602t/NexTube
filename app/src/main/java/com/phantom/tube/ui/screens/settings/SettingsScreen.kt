@@ -78,6 +78,7 @@ fun SettingsScreen(
     val bgPlayback by preferences.backgroundPlaybackEnabled.collectAsState()
     val autoPip by preferences.autoPipEnabled.collectAsState()
     val miniPlayerStyle by preferences.miniPlayerStyle.collectAsState()
+    val themeMode by preferences.themeMode.collectAsState()
 
     val sbEnabled by preferences.sponsorBlockEnabled.collectAsState()
     val sbAutoSkip by preferences.sponsorBlockAutoSkip.collectAsState()
@@ -106,6 +107,7 @@ fun SettingsScreen(
     var showClearSearchHistoryConfirm by remember { mutableStateOf(false) }
     var showClearCacheConfirm by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onBackClick)
 
@@ -148,6 +150,19 @@ fun SettingsScreen(
             item {
                 SettingsSectionHeader(stringResource(R.string.settings_section_general))
                 SettingsGroupCard {
+                    SettingsValueRow(
+                        icon = PhantomIcons.Bedtime,
+                        title = stringResource(R.string.settings_theme),
+                        valueText = when (themeMode) {
+                            com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_DARK ->
+                                stringResource(R.string.settings_theme_dark)
+                            com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_DAY ->
+                                stringResource(R.string.settings_theme_day)
+                            else -> stringResource(R.string.settings_theme_youtube)
+                        },
+                        onClick = { showThemeDialog = true }
+                    )
+                    SettingsDivider()
                     SettingsValueRow(
                         icon = PhantomIcons.Language,
                         title = stringResource(R.string.settings_app_language),
@@ -368,6 +383,24 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showThemeDialog) {
+        val themeOptions = listOf(
+            com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_DARK to stringResource(R.string.settings_theme_dark),
+            com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_DAY to stringResource(R.string.settings_theme_day),
+            com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_YOUTUBE to stringResource(R.string.settings_theme_youtube)
+        )
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.settings_theme),
+            options = themeOptions,
+            selectedValue = themeMode,
+            onSelect = { mode ->
+                preferences.setThemeMode(mode)
+                showThemeDialog = false
+            },
+            onDismiss = { showThemeDialog = false }
+        )
     }
 
     if (showLanguageDialog) {

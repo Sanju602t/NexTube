@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.phantom.tube.core.theme.ChipSelectedSurface
 import com.phantom.tube.core.theme.ChipTextDefault
 import com.phantom.tube.core.theme.ChipTextSelected
 import com.phantom.tube.core.theme.ControlSurfaceMuted
@@ -129,7 +130,7 @@ fun PhantomChip(
     )
 
     val containerColor by animateColorAsState(
-        targetValue = if (isSelected) Color.White else ControlSurfaceMuted,
+        targetValue = if (isSelected) ChipSelectedSurface else ControlSurfaceMuted,
         animationSpec = IosSpringSpecs.ColorFade,
         label = "chip_bg_color"
     )

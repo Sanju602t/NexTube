@@ -24,6 +24,9 @@ object InnerTubeParser {
     fun parseFeedWithContinuation(jsonString: String): FeedResult =
         FeedParser.parseFeedWithContinuation(jsonString)
 
+    fun parseShortsWithContinuation(jsonString: String): FeedResult =
+        FeedParser.parseShortsWithContinuation(jsonString)
+
     fun parseVideoItem(json: JSONObject): VideoItem? =
         FeedParser.parseVideoItem(json)
 

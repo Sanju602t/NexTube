@@ -57,7 +57,10 @@ import com.phantom.tube.R
 import com.phantom.tube.core.theme.AudioOnlyBackdrop
 import com.phantom.tube.core.theme.MenuBorderSubtle
 import com.phantom.tube.core.theme.MenuSurfaceDark
-import com.phantom.tube.core.theme.PlayerErrorSurface
+import com.phantom.tube.core.theme.PlayerChromeIcon
+import com.phantom.tube.core.theme.PlayerChromeIconDisabled
+import com.phantom.tube.core.theme.PlayerChromeSolidSurface
+import com.phantom.tube.core.theme.PlayerChromeText
 import com.phantom.tube.core.theme.PlayerOverlayControlActiveBg
 import com.phantom.tube.core.theme.PlayerOverlayControlBg
 import com.phantom.tube.core.theme.PlayerOverlayControlBorder
@@ -66,7 +69,7 @@ import com.phantom.tube.core.theme.PlayerSeekRippleScrim
 import com.phantom.tube.core.theme.TextMuted
 import com.phantom.tube.core.theme.TextPrimary
 import com.phantom.tube.core.theme.YouTubeRed
-import com.phantom.tube.core.theme.phantomGlassSurface
+import com.phantom.tube.core.theme.phantomPlayerChromeSurface
 import com.phantom.tube.core.theme.phantomSurface
 import com.phantom.tube.player.PlayerState
 import com.phantom.tube.ui.components.ALL_STANDARD_QUALITIES
@@ -113,7 +116,7 @@ fun BoxScope.AudioOnlyViewportOverlay(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .phantomGlassSurface(shape = CircleShape, shadowElevation = 8.dp),
+                        .phantomPlayerChromeSurface(shape = CircleShape, shadowElevation = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -125,7 +128,7 @@ fun BoxScope.AudioOnlyViewportOverlay(
                 }
                 Text(
                     text = stringResource(R.string.settings_audio_only_player_title),
-                    color = TextPrimary,
+                    color = PlayerChromeText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -143,7 +146,7 @@ fun BoxScope.AudioOnlyViewportOverlay(
             .align(Alignment.BottomCenter)
             .padding(bottom = pillBottomPadding.coerceAtLeast(0.dp))
             .zIndex(28f)
-            .phantomGlassSurface(shape = pillShape, shadowElevation = 10.dp)
+            .phantomPlayerChromeSurface(shape = pillShape, shadowElevation = 10.dp)
             .iosBounceClick(scaleDown = 0.92f) {
                 onDisableAudioOnly()
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -189,7 +192,7 @@ fun BoxScope.PlayerLockedOverlay(
     ) {
         Box(
             modifier = Modifier
-                .phantomGlassSurface(shape = unlockPillShape, shadowElevation = 14.dp)
+                .phantomPlayerChromeSurface(shape = unlockPillShape, shadowElevation = 14.dp)
                 .iosBounceClick(scaleDown = 0.92f) {
                     onUnlock()
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -345,8 +348,8 @@ fun BoxScope.PlayerBufferingErrorOverlay(
                 .phantomSurface(
                     shape = RoundedCornerShape(16.dp),
                     borderWidth = 1.dp,
-                    tintColor = PlayerErrorSurface,
-                    surfaceAlpha = 0.90f
+                    tintColor = PlayerChromeSolidSurface,
+                    surfaceAlpha = 0.94f
                 )
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
@@ -382,7 +385,7 @@ fun BoxScope.PlayerToastNoticeOverlay(
     ) {
         Box(
             modifier = Modifier
-                .phantomGlassSurface(shape = toastShape, shadowElevation = 12.dp)
+                .phantomPlayerChromeSurface(shape = toastShape, shadowElevation = 12.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
@@ -475,6 +478,7 @@ fun BoxScope.PlayerControlsOverlay(
                     contentDescription = stringResource(R.string.player_minimize),
                     size = if (isFullscreen) 38.dp else 34.dp,
                     iconSize = if (isFullscreen) 24.dp else 22.dp,
+                    tint = PlayerChromeIcon,
                     onClick = onMinimizeOrExitFullscreen
                 )
 
@@ -736,6 +740,7 @@ fun BoxScope.PlayerControlsOverlay(
                         contentDescription = stringResource(R.string.nav_settings),
                         size = controlBtnSize,
                         iconSize = if (isFullscreen) 20.dp else 18.dp,
+                        tint = PlayerChromeIcon,
                         onClick = onOpenSettings
                     )
                 }
@@ -757,7 +762,7 @@ fun BoxScope.PlayerControlsOverlay(
                     contentDescription = stringResource(R.string.player_prev_video),
                     size = 42.dp,
                     iconSize = 22.dp,
-                    tint = if (canSkipPrevious) TextPrimary else TextPrimary.copy(alpha = 0.35f),
+                    tint = if (canSkipPrevious) PlayerChromeIcon else PlayerChromeIconDisabled,
                     onClick = onSkipPrevious
                 )
 
@@ -779,13 +784,14 @@ fun BoxScope.PlayerControlsOverlay(
                     contentDescription = "-${stringResource(R.string.settings_seek_seconds, doubleTapSeekSeconds.toString())}",
                     size = 42.dp,
                     iconSize = 22.dp,
+                    tint = PlayerChromeIcon,
                     onClick = onRewind10s
                 )
 
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .phantomGlassSurface(shape = CircleShape, shadowElevation = 10.dp)
+                        .phantomPlayerChromeSurface(shape = CircleShape, shadowElevation = 10.dp)
                         .iosBounceClick(scaleDown = 0.88f) {
                             try {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -802,7 +808,7 @@ fun BoxScope.PlayerControlsOverlay(
                         Icon(
                             imageVector = if (playing) PhantomIcons.Pause else Icons.Default.PlayArrow,
                             contentDescription = stringResource(if (playing) R.string.player_pause else R.string.player_play),
-                            tint = TextPrimary,
+                            tint = PlayerChromeIcon,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -813,6 +819,7 @@ fun BoxScope.PlayerControlsOverlay(
                     contentDescription = "+${stringResource(R.string.settings_seek_seconds, doubleTapSeekSeconds.toString())}",
                     size = 42.dp,
                     iconSize = 22.dp,
+                    tint = PlayerChromeIcon,
                     onClick = onForward10s
                 )
 
@@ -821,6 +828,7 @@ fun BoxScope.PlayerControlsOverlay(
                     contentDescription = stringResource(R.string.player_next_video),
                     size = 42.dp,
                     iconSize = 22.dp,
+                    tint = PlayerChromeIcon,
                     onClick = onSkipNext
                 )
             }

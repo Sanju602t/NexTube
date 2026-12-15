@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +35,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +63,9 @@ import kotlinx.coroutines.launch
 import com.phantom.tube.ui.screens.channel.ChannelScreen
 import com.phantom.tube.ui.screens.player.PlayerScreen
 import com.phantom.tube.ui.screens.search.SearchScreen
+import com.phantom.tube.ui.screens.shorts.ShortsScreen
+import com.phantom.tube.ui.screens.music.MusicPlayerScreen
+import com.phantom.tube.ui.screens.music.MusicScreen
 import com.phantom.tube.ui.screens.settings.SettingsScreen
 import com.phantom.tube.ui.screens.subscription.SubscriptionScreen
 import com.phantom.tube.ui.screens.downloads.DownloadsScreen
@@ -76,6 +82,7 @@ class MainActivity : ComponentActivity() {
     private var isPlayerMinimized by mutableStateOf(false)
     private var isPlayerActivelyPlaying by mutableStateOf(false)
     private var pendingDeepLinkChannelId by mutableStateOf<String?>(null)
+    private var pendingOpenDownloads by mutableStateOf(false)
     private var launcherReopenTick by mutableStateOf(0)
     private var hasRequestedNotificationThisSession = false
     private val playbackBackStack = mutableListOf<VideoItem>()
@@ -136,6 +143,10 @@ class MainActivity : ComponentActivity() {
             val defaultLanguage = remember { LocaleHelper.resolveDefaultLanguage() }
             val appLanguage by (preferences?.appLanguage ?: kotlinx.coroutines.flow.MutableStateFlow(defaultLanguage)).collectAsState()
             val autoPipEnabled by (preferences?.autoPipEnabled ?: kotlinx.coroutines.flow.MutableStateFlow(true)).collectAsState()
+            val themeModeKey by (preferences?.themeMode ?: kotlinx.coroutines.flow.MutableStateFlow(
+                com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_YOUTUBE
+            )).collectAsState()
+            val activeThemeMode = com.phantom.tube.core.theme.ThemeMode.fromKey(themeModeKey)
             val baseContext = LocalContext.current
             val currentConfig = LocalConfiguration.current
 
@@ -184,7 +195,7 @@ class MainActivity : ComponentActivity() {
                 LocalConfiguration provides localizedConfig,
                 LocalNotificationPermissionRequester provides { requestNotificationPermission() }
             ) {
-                PhantomTheme {
+                PhantomTheme(mode = activeThemeMode) {
                 val navTabs = remember { NavTab.values() }
                 val pagerState = rememberPagerState(
                     initialPage = NavTab.HOME.ordinal,
@@ -215,6 +226,19 @@ class MainActivity : ComponentActivity() {
                 var activeChannelTitle by rememberSaveable { mutableStateOf("") }
                 var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
                 var isDownloadsOpen by rememberSaveable { mutableStateOf(false) }
+                var isSearchOpen by rememberSaveable { mutableStateOf(false) }
+                var isMusicPlayerOpen by rememberSaveable { mutableStateOf(false) }
+                var musicQueue by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
+                var musicStartIndex by remember { mutableIntStateOf(0) }
+                var musicPlayRequestKey by remember { mutableLongStateOf(0L) }
+
+                // A download notification tap opens the download manager.
+                LaunchedEffect(pendingOpenDownloads) {
+                    if (pendingOpenDownloads) {
+                        isDownloadsOpen = true
+                        pendingOpenDownloads = false
+                    }
+                }
 
                 LaunchedEffect(pendingDeepLinkChannelId) {
                     val targetCh = pendingDeepLinkChannelId
@@ -272,7 +296,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val isFullPlayerCovering = activeVideo != null && !isPlayerMinimized
-                val isAnyOverlayOpen = activeChannelId != null || isSettingsOpen || isDownloadsOpen || isFullPlayerCovering
+                val isAnyOverlayOpen = activeChannelId != null || isSettingsOpen || isDownloadsOpen || isSearchOpen || isFullPlayerCovering || isMusicPlayerOpen
                 var isDockCompact by remember { mutableStateOf(false) }
 
                 LaunchedEffect(pagerState.currentPage, isAnyOverlayOpen) {
@@ -317,12 +341,38 @@ class MainActivity : ComponentActivity() {
                 val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
                 val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
-                LaunchedEffect(isFullPlayerCovering, currentTab, activeChannelId, isSettingsOpen, isDownloadsOpen, activeVideo?.id) {
+                LaunchedEffect(currentTab) {
+                    // Shorts play in the same single WebView as the music player, so free it first.
+                    if (currentTab == NavTab.SHORTS && musicQueue.isNotEmpty()) {
+                        isMusicPlayerOpen = false
+                        musicQueue = emptyList()
+                    }
+                }
+
+                LaunchedEffect(activeVideo?.id) {
+                    if (activeVideo != null) {
+                        if (isMusicPlayerOpen) isMusicPlayerOpen = false
+                        // The video player and the music player share one WebView, so stop the song.
+                        if (musicQueue.isNotEmpty()) musicQueue = emptyList()
+                    }
+                }
+
+                LaunchedEffect(isFullPlayerCovering, currentTab, activeChannelId, isSettingsOpen, isDownloadsOpen, isSearchOpen, activeVideo?.id) {
                     focusManager.clearFocus(force = true)
                     keyboardController?.hide()
                 }
 
                 // Mutually exclusive system back press handlers (topmost active layer wins)
+                BackHandler(enabled = isMusicPlayerOpen) {
+                    isMusicPlayerOpen = false
+                }
+
+                BackHandler(
+                    enabled = isSearchOpen && !isSettingsOpen && !isDownloadsOpen && activeChannelId == null && !isFullPlayerCovering
+                ) {
+                    isSearchOpen = false
+                }
+
                 BackHandler(
                     enabled = isSettingsOpen && !isFullPlayerCovering
                 ) {
@@ -342,7 +392,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 BackHandler(
-                    enabled = currentTab != NavTab.HOME && currentTab != NavTab.SEARCH && !isAnyOverlayOpen
+                    enabled = currentTab != NavTab.HOME && !isAnyOverlayOpen
                 ) {
                     navigateToTab(NavTab.HOME)
                 }
@@ -373,22 +423,35 @@ class MainActivity : ComponentActivity() {
                                     activeChannelId = chId
                                     activeChannelTitle = chTitle
                                 },
-                                onSearchClick = { navigateToTab(NavTab.SEARCH) },
+                                onSearchClick = { isSearchOpen = true },
                                 onSettingsClick = { isSettingsOpen = true },
                                 feedState = homeFeedState
                             )
-                            NavTab.SEARCH -> SearchScreen(
+                            NavTab.SHORTS -> ShortsScreen(
                                 repository = repository,
-                                onVideoClick = { video: VideoItem ->
-                                    openVideo(video, pushCurrentToBackStack = activeVideo != null)
-                                    isPlayerMinimized = false
-                                },
+                                isPlayerOpen = activeVideo != null || activeChannelId != null ||
+                                    isSearchOpen || isSettingsOpen || isDownloadsOpen,
                                 onChannelClick = { chId: String, chTitle: String ->
                                     activeChannelId = chId
                                     activeChannelTitle = chTitle
                                 },
-                                onBackClick = { navigateToTab(NavTab.HOME) },
-                                isBackInterceptEnabled = (currentTab == NavTab.SEARCH && !isAnyOverlayOpen)
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            NavTab.MUSIC -> MusicScreen(
+                                repository = repository,
+                                onSongClick = { songs: List<VideoItem>, index: Int ->
+                                    if (songs.isNotEmpty()) {
+                                        musicQueue = songs
+                                        musicStartIndex = index.coerceIn(0, songs.lastIndex)
+                                        musicPlayRequestKey++
+                                        isMusicPlayerOpen = true
+                                        activeVideo = null
+                                        isPlayerMinimized = false
+                                        isPlayerActivelyPlaying = false
+                                    }
+                                },
+                                onSearchClick = { isSearchOpen = true },
+                                modifier = Modifier.fillMaxSize()
                             )
                             NavTab.HISTORY -> HistoryScreen(
                                 repository = repository,
@@ -416,8 +479,10 @@ class MainActivity : ComponentActivity() {
                     // 2. BUBBLE BOTTOM NAVIGATION DOCK (Smooth slide & fade)
                     val isBottomDockVisible = !isInPipMode &&
                         (activeVideo == null || isPlayerMinimized) &&
+                        !isMusicPlayerOpen &&
                         activeChannelId == null &&
                         !isSettingsOpen &&
+                        !isSearchOpen &&
                         !isDownloadsOpen
 
                     AnimatedVisibility(
@@ -443,10 +508,12 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // 3. CHANNEL SCREEN OVERLAY (Preserves rememberedChannelId during exit transition)
+                    // Sits above Search, so a channel tapped in search results really opens on top.
                     AnimatedVisibility(
                         visible = activeChannelId != null,
                         enter = PhantomMotion.OverlayScreenEnter,
-                        exit = PhantomMotion.OverlayScreenExit
+                        exit = PhantomMotion.OverlayScreenExit,
+                        modifier = Modifier.zIndex(3f)
                     ) {
                         val targetChannelId = activeChannelId ?: rememberedChannelId
                         if (targetChannelId.isNotBlank()) {
@@ -496,6 +563,30 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // 3.65 SEARCH SCREEN OVERLAY
+                    AnimatedVisibility(
+                        visible = isSearchOpen,
+                        enter = PhantomMotion.OverlayScreenEnter,
+                        exit = PhantomMotion.OverlayScreenExit,
+                        modifier = Modifier.zIndex(2f)
+                    ) {
+                        SearchScreen(
+                            repository = repository,
+                            onVideoClick = { video: VideoItem ->
+                                openVideo(video, pushCurrentToBackStack = activeVideo != null)
+                                isPlayerMinimized = false
+                            },
+                            onChannelClick = { chId: String, chTitle: String ->
+                                // Some search results carry only a handle or a name: never open a
+                                // blank channel, or the overlay would swallow taps and do nothing.
+                                activeChannelId = chId.ifBlank { chTitle }
+                                activeChannelTitle = chTitle.ifBlank { chId }
+                            },
+                            onBackClick = { isSearchOpen = false },
+                            isBackInterceptEnabled = false
+                        )
+                    }
+
                     // 3.7 OFFLINE MINI PLAYER BAR
                     val offlineTrack by OfflineAudioPlayerManager.currentTrack.collectAsState()
                     LaunchedEffect(offlineTrack) {
@@ -507,7 +598,7 @@ class MainActivity : ComponentActivity() {
                             isPlayerActivelyPlaying = false
                         }
                     }
-                    val hasBottomNav = activeChannelId == null && !isSettingsOpen && !isDownloadsOpen
+                    val hasBottomNav = activeChannelId == null && !isSettingsOpen && !isSearchOpen && !isDownloadsOpen
                     val offlineMiniBottomPadding by animateDpAsState(
                         targetValue = when {
                             !hasBottomNav -> 12.dp
@@ -529,6 +620,20 @@ class MainActivity : ComponentActivity() {
                         OfflineMiniPlayer()
                     }
 
+                    // 3.8 MUSIC-ONLY PLAYER (keeps playing after back, shows a mini bar)
+                    if (musicQueue.isNotEmpty()) {
+                        MusicPlayerScreen(
+                            queue = musicQueue,
+                            startIndex = musicStartIndex,
+                            repository = repository,
+                            isOpen = isMusicPlayerOpen,
+                            onClose = { isMusicPlayerOpen = false },
+                            onOpen = { isMusicPlayerOpen = true },
+                            modifier = Modifier.fillMaxSize(),
+                            playRequestKey = musicPlayRequestKey
+                        )
+                    }
+
                     // 4. PERSISTENT PLAYER (Full screen OR Miniplayer)
                     if (activeVideo != null) {
                         PlayerScreen(
@@ -536,7 +641,7 @@ class MainActivity : ComponentActivity() {
                             repository = repository,
                             isMinimized = isPlayerMinimized,
                             isInPipMode = isInPipMode,
-                            isBottomNavVisible = (activeChannelId == null && !isSettingsOpen && !isDownloadsOpen),
+                            isBottomNavVisible = (activeChannelId == null && !isSettingsOpen && !isSearchOpen && !isDownloadsOpen),
                             isBottomDockCompact = isDockCompact,
                             onMinimize = {
                                 isPlayerMinimized = true
@@ -605,7 +710,12 @@ class MainActivity : ComponentActivity() {
                             onPlaybackActiveChanged = { isActive ->
                                 isPlayerActivelyPlaying = isActive
                             },
-                            modifier = Modifier.fillMaxSize()
+                            // Full player must sit above the channel/search overlays. The channel
+                            // overlay is zIndex(3f); without this a video opened from a channel
+                            // played audio behind the still-visible channel screen.
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(if (isPlayerMinimized) 1f else 6f)
                         )
                     }
 
@@ -678,6 +788,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(incoming: android.content.Intent?) {
         if (incoming == null) return
+        if (incoming.getBooleanExtra(com.phantom.tube.data.download.PhantomDownloader.EXTRA_OPEN_DOWNLOADS, false)) {
+            pendingOpenDownloads = true
+            incoming.removeExtra(com.phantom.tube.data.download.PhantomDownloader.EXTRA_OPEN_DOWNLOADS)
+        }
         val parsed = when (incoming.action) {
             android.content.Intent.ACTION_VIEW -> {
                 val dataString = incoming.dataString

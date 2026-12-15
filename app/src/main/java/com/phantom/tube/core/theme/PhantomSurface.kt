@@ -13,28 +13,29 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private val DefaultBorderColor = Color.White.copy(alpha = 0.12f)
+// Brushes are getters so they pick up the active ThemeMode on every use.
+private val DefaultBorderColor: Color get() = HairlineBorder
 
-private val MiniGlassBgBrush = Brush.verticalGradient(
+private val MiniGlassBgBrush: Brush get() = Brush.verticalGradient(
     colors = listOf(BubbleDockBg, BubbleDockBgBottom)
 )
-private val MiniGlassBorderBrush = Brush.verticalGradient(
+private val MiniGlassBorderBrush: Brush get() = Brush.verticalGradient(
     colors = listOf(BubbleDockTopHighlight, BubbleDockEdgeHighlight, BubbleDockBottomRim)
 )
-private val MiniGlassSheenBrush = Brush.verticalGradient(
+private val MiniGlassSheenBrush: Brush get() = Brush.verticalGradient(
     colorStops = arrayOf(
         0.0f to BubbleDockInnerSheen,
         0.48f to Color.Transparent
     )
 )
 
-private val SheetGlassBgBrush = Brush.verticalGradient(
+private val SheetGlassBgBrush: Brush get() = Brush.verticalGradient(
     colors = listOf(GlassSheetBgTop, GlassSheetBgBottom)
 )
-private val SheetGlassBorderBrush = Brush.verticalGradient(
+private val SheetGlassBorderBrush: Brush get() = Brush.verticalGradient(
     colors = listOf(GlassSheetTopRim, GlassSheetEdgeRim, GlassSheetBottomRim)
 )
-private val SheetGlassSheenBrush = Brush.verticalGradient(
+private val SheetGlassSheenBrush: Brush get() = Brush.verticalGradient(
     colorStops = arrayOf(
         0.0f to GlassSheetInnerSheen,
         0.22f to Color.Transparent
@@ -78,6 +79,34 @@ fun Modifier.phantomGlassSurface(
     .border(
         width = borderWidth,
         brush = MiniGlassBorderBrush,
+        shape = shape
+    )
+
+private val PlayerChromeBgBrush: Brush get() = Brush.verticalGradient(
+    colors = listOf(PlayerChromeGlassBgTop, PlayerChromeGlassBgBottom)
+)
+
+/**
+ * Glass pill that always stays dark, for use on top of the video viewport.
+ * Unlike [phantomGlassSurface], it ignores the active ThemeMode, so icons and
+ * labels stay readable in Day and YouTube light modes.
+ */
+fun Modifier.phantomPlayerChromeSurface(
+    shape: Shape = RoundedCornerShape(16.dp),
+    shadowElevation: Dp = 12.dp,
+    borderWidth: Dp = 0.85.dp
+): Modifier = this
+    .shadow(
+        elevation = shadowElevation,
+        shape = shape,
+        ambientColor = Color(0x7A000000),
+        spotColor = Color(0x7A000000)
+    )
+    .clip(shape)
+    .background(brush = PlayerChromeBgBrush, shape = shape)
+    .border(
+        width = borderWidth,
+        color = PlayerChromeGlassBorder,
         shape = shape
     )
 

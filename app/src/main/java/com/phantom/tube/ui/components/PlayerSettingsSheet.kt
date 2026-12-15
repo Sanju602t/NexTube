@@ -113,6 +113,12 @@ fun PlayerSettingsSheet(
     onLoopToggle: (Boolean) -> Unit = {},
     onAutoplayToggle: (Boolean) -> Unit = {},
     onAudioOnlyToggle: (Boolean) -> Unit = {},
+    showSpeed: Boolean = true,
+    showDoubleTapSeek: Boolean = true,
+    showSleepTimer: Boolean = true,
+    showAudioOnly: Boolean = true,
+    showLoop: Boolean = true,
+    showAutoplay: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var currentPage by remember { mutableStateOf(PlayerSheetPage.MAIN) }
@@ -340,6 +346,12 @@ fun PlayerSettingsSheet(
                                     onLoopToggle = onLoopToggle,
                                     onAutoplayToggle = onAutoplayToggle,
                                     onAudioOnlyToggle = onAudioOnlyToggle,
+                                    showSpeed = showSpeed,
+                                    showDoubleTapSeek = showDoubleTapSeek,
+                                    showSleepTimer = showSleepTimer,
+                                    showAudioOnly = showAudioOnly,
+                                    showLoop = showLoop,
+                                    showAutoplay = showAutoplay,
                                     onDismiss = onDismiss
                                 )
                             }
@@ -415,6 +427,12 @@ private fun PlayerSettingsMainPage(
     onLoopToggle: (Boolean) -> Unit,
     onAutoplayToggle: (Boolean) -> Unit,
     onAudioOnlyToggle: (Boolean) -> Unit,
+    showSpeed: Boolean = true,
+    showDoubleTapSeek: Boolean = true,
+    showSleepTimer: Boolean = true,
+    showAudioOnly: Boolean = true,
+    showLoop: Boolean = true,
+    showAutoplay: Boolean = true,
     onDismiss: () -> Unit
 ) {
     val qualityList = buildQualityOptionList(availableQualities)
@@ -493,78 +511,94 @@ private fun PlayerSettingsMainPage(
             color = GlassBorderDim
         )
 
-        PlayerSheetActionItem(
-            icon = PhantomIcons.Speed,
-            label = stringResource(R.string.player_speed),
-            value = speedLabel,
-            valueAccent = kotlin.math.abs(currentSpeed - 1.0f) >= 0.01f,
-            onClick = onOpenSpeed
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            thickness = 0.5.dp,
-            color = GlassBorderDim
-        )
+        if (showSpeed) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = GlassBorderDim
+            )
+            PlayerSheetActionItem(
+                icon = PhantomIcons.Speed,
+                label = stringResource(R.string.player_speed),
+                value = speedLabel,
+                valueAccent = kotlin.math.abs(currentSpeed - 1.0f) >= 0.01f,
+                onClick = onOpenSpeed
+            )
+        }
 
-        PlayerSheetActionItem(
-            icon = PhantomIcons.FastForward,
-            label = stringResource(R.string.settings_double_tap_seek),
-            value = stringResource(R.string.settings_seek_seconds, doubleTapSeekSeconds.toString()),
-            valueAccent = doubleTapSeekSeconds != 10,
-            onClick = onOpenSeek
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            thickness = 0.5.dp,
-            color = GlassBorderDim
-        )
+        if (showDoubleTapSeek) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = GlassBorderDim
+            )
+            PlayerSheetActionItem(
+                icon = PhantomIcons.FastForward,
+                label = stringResource(R.string.settings_double_tap_seek),
+                value = stringResource(R.string.settings_seek_seconds, doubleTapSeekSeconds.toString()),
+                valueAccent = doubleTapSeekSeconds != 10,
+                onClick = onOpenSeek
+            )
+        }
 
-        PlayerSheetActionItem(
-            icon = PhantomIcons.Bedtime,
-            label = stringResource(R.string.settings_sleep_timer),
-            value = sleepValueLabel,
-            valueAccent = sleepTimerOption != SleepTimerOption.OFF,
-            onClick = onOpenSleepTimer
-        )
+        if (showSleepTimer) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = GlassBorderDim
+            )
+            PlayerSheetActionItem(
+                icon = PhantomIcons.Bedtime,
+                label = stringResource(R.string.settings_sleep_timer),
+                value = sleepValueLabel,
+                valueAccent = sleepTimerOption != SleepTimerOption.OFF,
+                onClick = onOpenSleepTimer
+            )
+        }
 
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            thickness = 0.5.dp,
-            color = GlassBorderDim
-        )
+        if (showAudioOnly) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = GlassBorderDim
+            )
+            PlayerSheetToggleItem(
+                icon = PhantomIcons.Headphones,
+                label = stringResource(R.string.settings_audio_only),
+                subtitle = stringResource(R.string.settings_audio_only_desc),
+                checked = isAudioOnly,
+                onCheckedChange = onAudioOnlyToggle
+            )
+        }
 
-        PlayerSheetToggleItem(
-            icon = PhantomIcons.Headphones,
-            label = stringResource(R.string.settings_audio_only),
-            subtitle = stringResource(R.string.settings_audio_only_desc),
-            checked = isAudioOnly,
-            onCheckedChange = onAudioOnlyToggle
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            thickness = 0.5.dp,
-            color = GlassBorderDim
-        )
+        if (showLoop) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = GlassBorderDim
+            )
+            PlayerSheetToggleItem(
+                icon = PhantomIcons.Repeat,
+                label = stringResource(R.string.settings_loop_video),
+                subtitle = stringResource(R.string.settings_loop_video_desc),
+                checked = isLoopEnabled,
+                onCheckedChange = onLoopToggle
+            )
+        }
 
-        PlayerSheetToggleItem(
-            icon = PhantomIcons.Repeat,
-            label = stringResource(R.string.settings_loop_video),
-            subtitle = stringResource(R.string.settings_loop_video_desc),
-            checked = isLoopEnabled,
-            onCheckedChange = onLoopToggle
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            thickness = 0.5.dp,
-            color = GlassBorderDim
-        )
-
-        PlayerSheetToggleItem(
-            icon = PhantomIcons.PlayCircle,
-            label = stringResource(R.string.player_auto_play),
-            subtitle = stringResource(R.string.settings_auto_play_next_desc),
-            checked = isAutoplayNext,
-            onCheckedChange = onAutoplayToggle
-        )
+        if (showAutoplay) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = GlassBorderDim
+            )
+            PlayerSheetToggleItem(
+                icon = PhantomIcons.PlayCircle,
+                label = stringResource(R.string.player_auto_play),
+                subtitle = stringResource(R.string.settings_auto_play_next_desc),
+                checked = isAutoplayNext,
+                onCheckedChange = onAutoplayToggle
+            )
+        }
     }
 }

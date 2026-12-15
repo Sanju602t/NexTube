@@ -7,7 +7,35 @@
     <string name="nav_search">Search</string>
     <string name="nav_library">Library</string>
     <string name="nav_history">History</string>
+    <string name="nav_shorts">Shorts</string>
+    <string name="nav_music">Music</string>
+    <string name="music_title">Music</string>
+    <string name="music_empty">No songs found</string>
+    <string name="music_error">Could not load music</string>
+    <string name="music_for_you">For you</string>
+    <string name="music_now_playing">Now playing</string>
+    <string name="music_previous">Previous song</string>
+    <string name="music_next">Next song</string>
+    <string name="music_download">Download</string>
+    <string name="music_download_started">Download started</string>
+    <string name="music_equalizer">Equalizer</string>
+    <string name="music_up_next">Up next</string>
+    <string name="music_mini_expand">Open player</string>
+    <string name="music_eq_note">Changes the device sound output.</string>
+    <string name="music_eq_on">On</string>
+    <string name="music_eq_off">Off</string>
+    <string name="music_preset_flat">Flat</string>
+    <string name="music_preset_bass">Bass</string>
+    <string name="music_preset_vocal">Vocal</string>
+    <string name="music_preset_treble">Treble</string>
     <string name="nav_settings">Settings</string>
+
+    <!-- Shorts -->
+    <string name="shorts_title">Shorts</string>
+    <string name="shorts_empty">No shorts found</string>
+    <string name="shorts_empty_hint">Pull to refresh or try again later</string>
+    <string name="shorts_retry">Try again</string>
+    <string name="shorts_share">Share</string>
 
     <!-- Categories -->
     <string name="cat_all">All</string>
@@ -69,6 +97,10 @@
     <!-- Settings General -->
     <string name="settings_title">Settings</string>
     <string name="settings_section_general">General &amp; Display</string>
+    <string name="settings_theme">App Theme</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_day">Day</string>
+    <string name="settings_theme_youtube">YouTube Colours</string>
     <string name="settings_app_language">App Language</string>
     <string name="settings_app_language_desc">Choose application display language</string>
     <string name="settings_content_region">Content Region</string>
@@ -265,6 +297,15 @@
     <string name="downloads_toast_share_failed">Failed to share file</string>
     <string name="downloads_chooser_play">Play with...</string>
     <string name="downloads_chooser_share">Share "%1$s"</string>
+    <string name="downloads_active_title">Downloading now</string>
+    <string name="downloads_saved_header">Saved files</string>
+    <string name="downloads_converting">Preparing download...</string>
+    <string name="downloads_downloading_percent">Downloading %1$d%%</string>
+    <string name="downloads_paused">Paused</string>
+    <string name="downloads_pause">Pause download</string>
+    <string name="downloads_resume">Resume download</string>
+    <string name="downloads_cancel">Cancel download</string>
+    <string name="downloads_cancelled">Download cancelled</string>
 
     <!-- Offline Audio Player Sheet -->
     <string name="offline_audio_playing_banner">PLAYING OFFLINE MUSIC</string>

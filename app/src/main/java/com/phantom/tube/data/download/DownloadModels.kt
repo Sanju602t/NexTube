@@ -23,9 +23,26 @@ sealed class DownloadState {
         val bytesDownloaded: Long,
         val totalBytes: Long
     ) : DownloadState()
+    data class Paused(
+        val qualityLabel: String,
+        val percent: Int,
+        val bytesDownloaded: Long,
+        val totalBytes: Long
+    ) : DownloadState()
     data class Success(val fileName: String, val filePath: String, val fileUri: String) : DownloadState()
     data class Error(val message: String) : DownloadState()
 }
+
+/** One download that is still converting, downloading or paused. */
+data class ActiveDownload(
+    val videoId: String,
+    val title: String,
+    val channelTitle: String,
+    val thumbnailUrl: String,
+    val format: String,
+    val qualityLabel: String,
+    val state: DownloadState
+)
 
 data class DownloadedFileInfo(
     val fileName: String,

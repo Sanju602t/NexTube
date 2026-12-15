@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phantom.tube.R
+import com.phantom.tube.core.theme.PlayerChromeIcon
 import com.phantom.tube.ui.components.PhantomIconButton
 import com.phantom.tube.ui.components.PhantomScrubber
 import java.util.Locale
@@ -106,6 +107,7 @@ fun PlayerScrubberControls(
                 ),
                 size = 48.dp,
                 iconSize = 20.dp,
+                tint = PlayerChromeIcon,
                 onClick = onToggleFullscreen
             )
         }

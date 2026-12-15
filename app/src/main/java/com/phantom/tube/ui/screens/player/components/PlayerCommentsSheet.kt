@@ -45,6 +45,8 @@ import com.phantom.tube.core.image.PhantomAsyncImage
 import com.phantom.tube.core.image.PhantomImageRequest
 import com.phantom.tube.R
 import com.phantom.tube.core.theme.TextMuted
+import com.phantom.tube.core.theme.AvatarPlaceholderBg
+import com.phantom.tube.core.theme.TextLink
 import com.phantom.tube.core.theme.TextPrimary
 import com.phantom.tube.core.theme.YouTubeRed
 import com.phantom.tube.data.model.VideoComment
@@ -98,7 +100,7 @@ fun CommentItemRow(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF333333))
+                    .background(AvatarPlaceholderBg)
                     .then(
                         if (authorTargetChannel.isNotBlank() && onChannelClick != null) {
                             Modifier.clickable {
@@ -110,7 +112,7 @@ fun CommentItemRow(
             ) {
                 Text(
                     text = comment.authorName.take(1).uppercase(),
-                    color = Color.White,
+                    color = TextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -193,7 +195,7 @@ fun CommentItemRow(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.player_replies_count, comment.replyCountText),
-                    color = Color(0xFF3EA6FF),
+                    color = TextLink,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )

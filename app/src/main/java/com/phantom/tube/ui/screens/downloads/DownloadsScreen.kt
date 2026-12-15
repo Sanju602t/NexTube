@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -101,6 +102,9 @@ import com.phantom.tube.core.theme.YouTubeRed
 import com.phantom.tube.core.theme.phantomGlassSurface
 import com.phantom.tube.core.util.LocalNotificationPermissionRequester
 import com.phantom.tube.core.util.safeStartActivity
+import com.phantom.tube.data.download.ActiveDownload
+import com.phantom.tube.data.download.DownloadState
+import com.phantom.tube.data.download.PhantomDownloader
 import com.phantom.tube.data.repository.PhantomRepository
 import com.phantom.tube.player.offline.OfflineAudioPlayerManager
 import com.phantom.tube.player.offline.OfflineRepeatMode
@@ -137,6 +141,7 @@ fun DownloadsScreen(
     val bottomNavInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val downloads by repository.getDownloads().collectAsState(initial = emptyList())
+    val activeDownloads by PhantomDownloader.activeDownloads.collectAsState()
     val activeTrack by OfflineAudioPlayerManager.currentTrack.collectAsState()
     val isAudioPlaying by OfflineAudioPlayerManager.isPlaying.collectAsState()
     val repeatMode by OfflineAudioPlayerManager.repeatMode.collectAsState()
@@ -458,7 +463,7 @@ fun DownloadsScreen(
 
         // DOWNLOADS LIST / EMPTY STATE
         AnimatedContent(
-            targetState = filteredList.isEmpty(),
+            targetState = filteredList.isEmpty() && activeDownloads.isEmpty(),
             transitionSpec = { PhantomMotion.ContentStateTransition },
             modifier = Modifier.weight(1f),
             label = "downloads_content_state"
@@ -511,6 +516,43 @@ fun DownloadsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(top = 8.dp, bottom = bottomNavInset + 140.dp)
                 ) {
+                    if (activeDownloads.isNotEmpty()) {
+                        item(key = "downloads_active_header") {
+                            Text(
+                                text = stringResource(R.string.downloads_active_title),
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(vertical = 2.dp)
+                            )
+                        }
+                    }
+                    items(activeDownloads, key = { "active_${it.videoId}" }) { active ->
+                        ActiveDownloadRow(
+                            active = active,
+                            onPause = { PhantomDownloader.pauseDownload(active.videoId) },
+                            onResume = { PhantomDownloader.resumeDownload(active.videoId) },
+                            onCancel = {
+                                PhantomDownloader.cancelDownload(active.videoId)
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.downloads_cancelled),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
+                    if (activeDownloads.isNotEmpty() && filteredList.isNotEmpty()) {
+                        item(key = "downloads_saved_header") {
+                            Text(
+                                text = stringResource(R.string.downloads_saved_header),
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                            )
+                        }
+                    }
                     items(filteredList, key = { it.id }) { item ->
                         val isAudio = item.format.equals("MP3", ignoreCase = true)
                         val isCurrentActive = isAudio && activeTrack?.id == item.id
@@ -728,6 +770,155 @@ private fun DownloadFilterBar(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ActiveDownloadRow(
+    active: ActiveDownload,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val context = LocalContext.current
+    val isPaused = active.state is DownloadState.Paused
+    val isConverting = active.state is DownloadState.Converting
+    val percent = when (val state = active.state) {
+        is DownloadState.Downloading -> state.percent
+        is DownloadState.Paused -> state.percent
+        else -> -1
+    }
+    val statusText = when (val state = active.state) {
+        is DownloadState.Converting -> stringResource(R.string.downloads_converting)
+        is DownloadState.Downloading -> stringResource(R.string.downloads_downloading_percent, state.percent.coerceAtLeast(0))
+        is DownloadState.Paused -> stringResource(R.string.downloads_paused)
+        else -> ""
+    }
+    val rowShape = remember { RoundedCornerShape(14.dp) }
+    val thumbRequest = remember(active.thumbnailUrl, context) {
+        if (active.thumbnailUrl.isBlank()) null else PhantomImageRequest.Builder(context)
+            .data(active.thumbnailUrl)
+            .size(144, 108)
+            .allowRgb565(true)
+            .build()
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(rowShape)
+            .background(CardBackground)
+            .border(1.dp, YouTubeRed.copy(alpha = 0.45f), rowShape)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 68.dp, height = 52.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MediaPlaceholderBg),
+            contentAlignment = Alignment.Center
+        ) {
+            if (thumbRequest != null) {
+                PhantomAsyncImage(
+                    model = thumbRequest,
+                    contentDescription = active.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = PhantomIcons.Download,
+                    contentDescription = null,
+                    tint = TextMuted,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = active.title.ifBlank { active.format },
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${active.format} • ${active.qualityLabel}",
+                color = TextSecondary,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            if (isConverting) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = YouTubeRed,
+                    trackColor = GlassBorderLight
+                )
+            } else {
+                LinearProgressIndicator(
+                    progress = { if (percent < 0) 0f else (percent / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = YouTubeRed,
+                    trackColor = GlassBorderLight
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = statusText,
+                color = if (isPaused) TextMuted else TextSecondary,
+                fontSize = 10.sp
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .testTag("downloads_active_toggle_${active.videoId}")
+                .iosBounceClick(scaleDown = 0.88f) {
+                    if (isPaused) onResume() else onPause()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isPaused) PhantomIcons.PlayCircle else PhantomIcons.Pause,
+                contentDescription = stringResource(
+                    if (isPaused) R.string.downloads_resume else R.string.downloads_pause
+                ),
+                tint = TextPrimary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .testTag("downloads_active_cancel_${active.videoId}")
+                .iosBounceClick(scaleDown = 0.88f, onClick = onCancel),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = stringResource(R.string.downloads_cancel),
+                tint = TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

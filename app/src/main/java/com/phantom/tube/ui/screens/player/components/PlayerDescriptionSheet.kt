@@ -44,6 +44,7 @@ import com.phantom.tube.core.theme.ChapterInactiveBg
 import com.phantom.tube.core.theme.ControlSurfaceMuted
 import com.phantom.tube.core.theme.TextMuted
 import com.phantom.tube.core.theme.TextPrimary
+import com.phantom.tube.core.theme.YouTubeDark
 import com.phantom.tube.core.theme.TextSecondary
 import com.phantom.tube.core.theme.YouTubeSurface
 import com.phantom.tube.data.model.NextQueue
@@ -154,13 +155,13 @@ fun PlayerDescriptionSheet(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(18.dp))
-                                        .background(if (isSubscribed) ControlSurfaceMuted else Color.White)
+                                        .background(if (isSubscribed) ControlSurfaceMuted else TextPrimary)
                                         .clickable(onClick = onSubscribeClick)
                                         .padding(horizontal = 14.dp, vertical = 7.dp)
                                 ) {
                                     Text(
                                         text = if (isSubscribed) stringResource(R.string.channel_subscribed) else stringResource(R.string.channel_subscribe),
-                                        color = if (isSubscribed) Color.White else Color.Black,
+                                        color = if (isSubscribed) TextPrimary else YouTubeDark,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )

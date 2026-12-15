@@ -17,8 +17,17 @@ import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.phantom.tube.PhantomApp
+import com.phantom.tube.R
+import com.phantom.tube.core.config.PhantomConfig
+import com.phantom.tube.core.network.HttpRequest
+import com.phantom.tube.core.network.HttpResponse
+import com.phantom.tube.core.network.HttpResponseBody
+import com.phantom.tube.core.network.PhantomHttpClient
+import com.phantom.tube.data.model.VideoItem
+import com.phantom.tube.data.repository.PhantomRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,24 +36,53 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.phantom.tube.R
-import com.phantom.tube.core.config.PhantomConfig
-import com.phantom.tube.core.network.HttpRequest
-import com.phantom.tube.core.network.HttpResponse
-import com.phantom.tube.core.network.PhantomHttpClient
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 object PhantomDownloader {
 
     private const val CHANNEL_ID = "phantom_downloads"
 
+    /** Extra for the app intent: open the download manager when the app comes to front. */
+    const val EXTRA_OPEN_DOWNLOADS = "com.phantom.tube.extra.OPEN_DOWNLOADS"
+
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _downloadStates = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
     val downloadStates: StateFlow<Map<String, DownloadState>> = _downloadStates.asStateFlow()
+
+    private val _activeDownloads = MutableStateFlow<List<ActiveDownload>>(emptyList())
+    val activeDownloads: StateFlow<List<ActiveDownload>> = _activeDownloads.asStateFlow()
+
+    private val jobs = ConcurrentHashMap<String, Job>()
+    private val runtimes = ConcurrentHashMap<String, DownloadRuntime>()
+
+    private class DownloadCancelledException : Exception("Download cancelled")
+
+    private class DownloadRuntime(
+        val video: VideoItem,
+        val quality: AvailableQuality,
+        val appContext: Context,
+        val repository: PhantomRepository
+    ) {
+        val videoId: String = video.id
+        val formatLabel: String = if (quality.formatType == "audio") "MP3" else "MP4"
+
+        @Volatile var cancelled = false
+        @Volatile var paused = false
+        @Volatile var resumeOffset = 0L
+        @Volatile var totalBytes = 0L
+        @Volatile var url = ""
+        @Volatile var suggestedFileName = ""
+        @Volatile var mimeType = "video/mp4"
+        @Volatile var fileName = ""
+        @Volatile var displayPath = ""
+        @Volatile var contentUri: Uri? = null
+        @Volatile var notificationId = 0
+    }
 
     fun getDownloadState(videoId: String): DownloadState {
         return _downloadStates.value[videoId] ?: DownloadState.Idle
@@ -52,6 +90,53 @@ object PhantomDownloader {
 
     fun resetDownloadState(videoId: String) {
         _downloadStates.update { it - videoId }
+    }
+
+    fun pauseDownload(videoId: String) {
+        val runtime = runtimes[videoId] ?: return
+        runtime.paused = true
+        val current = _downloadStates.value[videoId]
+        if (current is DownloadState.Downloading) {
+            publishState(
+                runtime,
+                DownloadState.Paused(
+                    qualityLabel = runtime.quality.label,
+                    percent = current.percent,
+                    bytesDownloaded = current.bytesDownloaded,
+                    totalBytes = current.totalBytes
+                )
+            )
+        }
+    }
+
+    fun resumeDownload(videoId: String) {
+        val runtime = runtimes[videoId] ?: return
+        runtime.paused = false
+        val current = _downloadStates.value[videoId]
+        if (current is DownloadState.Paused) {
+            publishState(
+                runtime,
+                DownloadState.Downloading(
+                    qualityLabel = runtime.quality.label,
+                    percent = current.percent,
+                    bytesDownloaded = current.bytesDownloaded,
+                    totalBytes = current.totalBytes
+                )
+            )
+        }
+    }
+
+    fun cancelDownload(videoId: String) {
+        val runtime = runtimes[videoId] ?: return
+        runtime.cancelled = true
+        runtime.paused = false
+        _downloadStates.update { it - videoId }
+        _activeDownloads.update { list -> list.filterNot { it.videoId == videoId } }
+        try {
+            val manager = runtime.appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.cancel(runtime.notificationId)
+        } catch (_: Exception) {
+        }
     }
 
     fun resolveSafeContentUri(
@@ -89,91 +174,95 @@ object PhantomDownloader {
 
     fun enqueueDownload(
         context: Context,
-        video: com.phantom.tube.data.model.VideoItem,
+        video: VideoItem,
         quality: AvailableQuality,
-        repository: com.phantom.tube.data.repository.PhantomRepository
+        repository: PhantomRepository
     ) {
         val videoId = video.id
         val appContext = context.applicationContext
+        if (jobs[videoId]?.isActive == true) return
 
-        _downloadStates.update { it + (videoId to DownloadState.Converting(quality.label)) }
+        val runtime = DownloadRuntime(video, quality, appContext, repository)
+        runtime.notificationId = (System.currentTimeMillis() % 100000).toInt() + (videoId.hashCode() and 0xFF)
+        runtimes[videoId] = runtime
+        publishState(runtime, DownloadState.Converting(quality.label))
 
-        downloadScope.launch {
-            withContext(Dispatchers.Main) {
-                android.widget.Toast.makeText(
-                    appContext,
-                    appContext.getString(R.string.download_prep_toast, quality.label),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            }
+        val job = downloadScope.launch {
+            try {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        appContext,
+                        appContext.getString(R.string.download_prep_toast, quality.label),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
 
-            val convertResult = PhantomDownloadEngine.convertMedia(videoId, quality, appContext)
-            convertResult.onSuccess { dlRes ->
-                _downloadStates.update { it + (videoId to DownloadState.Downloading(quality.label, 0, 0L, 0L)) }
+                val convertResult = PhantomDownloadEngine.convertMedia(videoId, quality, appContext)
+                if (runtime.cancelled) {
+                    return@launch
+                }
+                convertResult.onSuccess { dlRes ->
+                    runtime.url = dlRes.url
+                    runtime.suggestedFileName = dlRes.filename
+                    runtime.mimeType = dlRes.mimeType
+                    publishState(runtime, DownloadState.Downloading(quality.label, 0, 0L, 0L))
 
-                val downloadRes = downloadMedia(
-                    context = appContext,
-                    downloadUrl = dlRes.url,
-                    suggestedFileName = dlRes.filename,
-                    mimeType = dlRes.mimeType,
-                    videoTitle = video.title.ifBlank { dlRes.filename },
-                    onProgress = { percent, downloaded, total ->
-                        _downloadStates.update { current ->
-                            if (current[videoId] is DownloadState.Downloading) {
-                                current + (videoId to DownloadState.Downloading(quality.label, percent, downloaded, total))
-                            } else {
-                                current
-                            }
+                    val downloadRes = performDownload(runtime)
+                    downloadRes.onSuccess { fileInfo ->
+                        publishState(
+                            runtime,
+                            DownloadState.Success(
+                                fileName = fileInfo.fileName,
+                                filePath = fileInfo.filePath,
+                                fileUri = fileInfo.fileUri
+                            )
+                        )
+
+                        val entity = com.phantom.tube.core.database.DownloadEntity(
+                            id = "${videoId}_${quality.formatType}_${quality.qualityValue}",
+                            videoId = videoId,
+                            title = video.title.ifBlank { fileInfo.fileName },
+                            channelTitle = video.channelTitle,
+                            thumbnailUrl = video.thumbnailUrl,
+                            format = if (quality.formatType == "audio") "MP3" else "MP4",
+                            qualityLabel = quality.label,
+                            fileName = fileInfo.fileName,
+                            fileUri = fileInfo.fileUri,
+                            filePath = fileInfo.filePath,
+                            fileSize = fileInfo.fileSize
+                        )
+                        repository.saveDownload(entity)
+
+                        withContext(Dispatchers.Main) {
+                            android.widget.Toast.makeText(
+                                appContext,
+                                appContext.getString(R.string.download_saved_toast, fileInfo.filePath),
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }.onFailure { dlErr ->
+                        if (runtime.cancelled) return@onFailure
+                        val msg = dlErr.message ?: appContext.getString(R.string.download_error_general)
+                        publishState(runtime, DownloadState.Error(msg))
+                        withContext(Dispatchers.Main) {
+                            android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
-                )
-
-                downloadRes.onSuccess { fileInfo ->
-                    _downloadStates.update {
-                        it + (videoId to DownloadState.Success(
-                            fileName = fileInfo.fileName,
-                            filePath = fileInfo.filePath,
-                            fileUri = fileInfo.fileUri
-                        ))
-                    }
-
-                    val entity = com.phantom.tube.core.database.DownloadEntity(
-                        id = "${videoId}_${quality.formatType}_${quality.qualityValue}",
-                        videoId = videoId,
-                        title = video.title.ifBlank { fileInfo.fileName },
-                        channelTitle = video.channelTitle,
-                        thumbnailUrl = video.thumbnailUrl,
-                        format = if (quality.formatType == "audio") "MP3" else "MP4",
-                        qualityLabel = quality.label,
-                        fileName = fileInfo.fileName,
-                        fileUri = fileInfo.fileUri,
-                        filePath = fileInfo.filePath,
-                        fileSize = fileInfo.fileSize
-                    )
-                    repository.saveDownload(entity)
-
-                    withContext(Dispatchers.Main) {
-                        android.widget.Toast.makeText(
-                            appContext,
-                            appContext.getString(R.string.download_saved_toast, fileInfo.filePath),
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }.onFailure { dlErr ->
-                    val msg = dlErr.message ?: appContext.getString(R.string.download_error_general)
-                    _downloadStates.update { it + (videoId to DownloadState.Error(msg)) }
+                }.onFailure { convErr ->
+                    if (runtime.cancelled) return@onFailure
+                    val msg = convErr.message ?: appContext.getString(R.string.download_error_convert)
+                    publishState(runtime, DownloadState.Error(msg))
                     withContext(Dispatchers.Main) {
                         android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
-            }.onFailure { convErr ->
-                val msg = convErr.message ?: appContext.getString(R.string.download_error_convert)
-                _downloadStates.update { it + (videoId to DownloadState.Error(msg)) }
-                withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_LONG).show()
-                }
+            } finally {
+                jobs.remove(videoId)
+                runtimes.remove(videoId)
+                _activeDownloads.update { list -> list.filterNot { it.videoId == videoId } }
             }
         }
+        jobs[videoId] = job
     }
 
     private val httpClient: PhantomHttpClient by lazy {
@@ -200,259 +289,267 @@ object PhantomDownloader {
         }
     }
 
-    suspend fun downloadMedia(
-        context: Context,
-        downloadUrl: String,
-        suggestedFileName: String,
-        mimeType: String,
-        videoTitle: String,
-        notificationId: Int = (System.currentTimeMillis() % 100000).toInt(),
-        onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit
-    ): Result<DownloadedFileInfo> = withContext(Dispatchers.IO) {
-        createNotificationChannel(context)
-        val isAudio = mimeType.contains("audio", ignoreCase = true)
-        val ext = if (isAudio) ".mp3" else ".mp4"
-
-        var cleanName = suggestedFileName.trim()
-            .replace("[\\\\/:*?\"<>|]".toRegex(), "_")
-        if (!cleanName.endsWith(ext, ignoreCase = true)) {
-            cleanName += ext
+    private fun downloadsPendingIntent(context: Context, requestCode: Int): PendingIntent {
+        val intent = Intent(context, com.phantom.tube.MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(EXTRA_OPEN_DOWNLOADS, true)
         }
-
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-
-        fun updateNotification(percent: Int, downloaded: Long, total: Long) {
-            if (notificationManager == null) return
-            try {
-                val downloadedMb = String.format(Locale.US, "%.1f", downloaded / (1024f * 1024f))
-                val totalMb = if (total > 0) String.format(Locale.US, "%.1f MB", total / (1024f * 1024f)) else ""
-                val progressText = if (percent >= 0) "$percent% ($downloadedMb MB / $totalMb)" else "$downloadedMb MB"
-
-                val notif = Notification.Builder(context, CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.stat_sys_download)
-                    .setContentTitle(context.getString(R.string.download_progress_title, videoTitle.ifBlank { cleanName }))
-                    .setContentText(progressText)
-                    .setProgress(100, percent.coerceIn(0, 100), percent < 0)
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true)
-                    .build()
-                notificationManager.notify(notificationId, notif)
-            } catch (_: Exception) {}
-        }
-
-        fun showCompletedNotification(fileUri: Uri, displayPath: String) {
-            if (notificationManager == null) return
-            try {
-                val safeUri = if (fileUri.scheme.equals("file", ignoreCase = true)) {
-                    resolveSafeContentUri(context, fileUri.toString(), displayPath) ?: fileUri
-                } else {
-                    fileUri
-                }
-                val openIntent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(safeUri, mimeType)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                val pendingIntent = PendingIntent.getActivity(
-                    context,
-                    notificationId,
-                    openIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-                val notif = Notification.Builder(context, CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                    .setContentTitle(context.getString(R.string.download_success_title))
-                    .setContentText(cleanName)
-                    .setSubText(displayPath)
-                    .setOngoing(false)
-                    .setAutoCancel(true)
-                    .setContentIntent(pendingIntent)
-                    .build()
-                notificationManager.notify(notificationId, notif)
-            } catch (_: Exception) {}
-        }
-
-        var lastError: Exception? = null
-
-        val referer = PhantomConfig.getDownloadReferer()
-        val userAgent = PhantomConfig.getUserAgent()
-
-        val headerSets = listOf(
-            mapOf("Referer" to referer, "User-Agent" to userAgent)
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
 
-        for (attempt in 1..3) {
-            var response: HttpResponse? = null
-            for (headers in headerSets) {
-                try {
-                    val req = HttpRequest.Builder().url(downloadUrl).apply {
-                        headers.forEach { (k, v) -> header(k, v) }
-                    }.build()
-                    val res = httpClient.newCall(req).execute()
-                    if (res.isSuccessful) {
-                        response = res
-                        break
-                    } else {
-                        res.close()
-                    }
-                } catch (_: Exception) {}
+    private fun publishState(runtime: DownloadRuntime, state: DownloadState) {
+        _downloadStates.update { it + (runtime.videoId to state) }
+        val inProgress = state is DownloadState.Converting ||
+            state is DownloadState.Downloading ||
+            state is DownloadState.Paused
+        _activeDownloads.update { list ->
+            val others = list.filterNot { it.videoId == runtime.videoId }
+            if (!inProgress) {
+                others
+            } else {
+                others + ActiveDownload(
+                    videoId = runtime.videoId,
+                    title = runtime.video.title.ifBlank { runtime.fileName.ifBlank { runtime.suggestedFileName } },
+                    channelTitle = runtime.video.channelTitle,
+                    thumbnailUrl = runtime.video.thumbnailUrl,
+                    format = runtime.formatLabel,
+                    qualityLabel = runtime.quality.label,
+                    state = state
+                )
             }
+        }
+    }
 
-            if (response == null || !response.isSuccessful) {
-                lastError = Exception(context.getString(R.string.download_error_general))
-                if (attempt < 3) {
-                    delay(1200)
-                    continue
-                }
-                return@withContext Result.failure(lastError)
-            }
-
-            val contentTypeHeader = response.headers
-                .firstOrNull { it.first.equals("Content-Type", ignoreCase = true) }
-                ?.second
-                .orEmpty()
-            val body = response.body
-            if (body == null || contentTypeHeader.contains("text/html", ignoreCase = true)) {
-                try {
-                    response.close()
-                } catch (_: Exception) {}
-                lastError = Exception(context.getString(R.string.download_error_general))
-                if (attempt < 3) {
-                    delay(1000)
-                    continue
-                }
-                return@withContext Result.failure(lastError)
-            }
-
-            val totalBytes = body.contentLength()
-
+    private fun cleanupPartial(runtime: DownloadRuntime) {
+        val uri = runtime.contentUri
+        if (uri != null) {
             try {
-                // MediaStore API untuk Android 10+ (API 29+) - 100% tanpa butuh izin storage
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val relativeSubfolder = if (isAudio) "Music/Phantom" else "Download/Phantom"
-                    val contentValues = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, cleanName)
-                        put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, relativeSubfolder)
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                runtime.appContext.contentResolver.delete(uri, null, null)
+            } catch (_: Exception) {
+            }
+            runtime.contentUri = null
+        }
+        val name = runtime.fileName.ifBlank { runtime.suggestedFileName }
+        val path = runtime.displayPath
+        if (name.isNotBlank()) {
+            try {
+                if (path.isNotBlank() && !path.startsWith("Music/") && !path.startsWith("Download/")) {
+                    val f = File(path)
+                    if (f.exists()) f.delete()
+                } else {
+                    val isAudio = runtime.mimeType.contains("audio", ignoreCase = true)
+                    val baseDir = Environment.getExternalStoragePublicDirectory(
+                        if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_DOWNLOADS
+                    )
+                    val legacy = File(File(baseDir, "Phantom"), name)
+                    if (legacy.exists()) legacy.delete()
+                }
+            } catch (_: Exception) {
+            }
+        }
+        runtime.resumeOffset = 0L
+    }
+
+    private suspend fun performDownload(runtime: DownloadRuntime): Result<DownloadedFileInfo> =
+        withContext(Dispatchers.IO) {
+            val context = runtime.appContext
+            createNotificationChannel(context)
+            val notificationManager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val isAudio = runtime.mimeType.contains("audio", ignoreCase = true)
+            val ext = if (isAudio) ".mp3" else ".mp4"
+
+            var cleanName = runtime.suggestedFileName.trim()
+                .replace("[\\\\/:*?\"<>|]".toRegex(), "_")
+            if (cleanName.isBlank()) cleanName = "Phantom_${runtime.quality.qualityValue}"
+            if (!cleanName.endsWith(ext, ignoreCase = true)) cleanName += ext
+            runtime.fileName = cleanName
+
+            fun updateNotification(percent: Int, downloaded: Long, total: Long, paused: Boolean) {
+                if (notificationManager == null) return
+                try {
+                    val downloadedMb = String.format(Locale.US, "%.1f", downloaded / (1024f * 1024f))
+                    val totalMb = if (total > 0) String.format(Locale.US, "%.1f MB", total / (1024f * 1024f)) else ""
+                    val progressText = if (percent >= 0) "$percent% ($downloadedMb MB / $totalMb)" else "$downloadedMb MB"
+                    val builder = Notification.Builder(context, CHANNEL_ID)
+                        .setSmallIcon(android.R.drawable.stat_sys_download)
+                        .setContentTitle(context.getString(R.string.download_progress_title, runtime.video.title.ifBlank { cleanName }))
+                        .setContentText(if (paused) context.getString(R.string.downloads_paused) else progressText)
+                        .setProgress(100, percent.coerceIn(0, 100), percent < 0)
+                        .setOngoing(!paused)
+                        .setOnlyAlertOnce(true)
+                        .setContentIntent(downloadsPendingIntent(context, runtime.notificationId))
+                    notificationManager.notify(runtime.notificationId, builder.build())
+                } catch (_: Exception) {
+                }
+            }
+
+            fun showCompletedNotification() {
+                if (notificationManager == null) return
+                try {
+                    val notif = Notification.Builder(context, CHANNEL_ID)
+                        .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                        .setContentTitle(context.getString(R.string.download_success_title))
+                        .setContentText(cleanName)
+                        .setSubText(context.getString(R.string.downloads_title))
+                        .setOngoing(false)
+                        .setAutoCancel(true)
+                        .setContentIntent(downloadsPendingIntent(context, runtime.notificationId))
+                        .build()
+                    notificationManager.notify(runtime.notificationId, notif)
+                } catch (_: Exception) {
+                }
+            }
+
+            var lastError: Exception? = null
+            val referer = PhantomConfig.getDownloadReferer()
+            val userAgent = PhantomConfig.getUserAgent()
+
+            for (attempt in 1..3) {
+                if (runtime.cancelled) break
+                var response: HttpResponse? = null
+                try {
+                    val offset = runtime.resumeOffset
+                    val requestBuilder = HttpRequest.Builder().url(runtime.url).apply {
+                        header("Referer", referer)
+                        header("User-Agent", userAgent)
+                        if (offset > 0) header("Range", "bytes=$offset-")
                     }
+                    response = httpClient.newCall(requestBuilder.build()).execute()
 
-                    val collection = if (isAudio) {
-                        MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                    } else {
-                        MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                    }
-
-                    val uri = context.contentResolver.insert(collection, contentValues)
-                        ?: throw Exception(context.getString(R.string.download_error_general))
-
-                    var isSuccess = false
-                    try {
-                        val outputStream: OutputStream = context.contentResolver.openOutputStream(uri)
-                            ?: throw Exception(context.getString(R.string.download_error_general))
-
-                        var totalRead = 0L
-                        var lastReport = 0L
-                        val buffer = ByteArray(32 * 1024)
-                        var bytesRead: Int
-
-                        outputStream.use { out ->
-                            body.byteStream().use { inStream ->
-                                while (inStream.read(buffer).also { bytesRead = it } != -1) {
-                                    out.write(buffer, 0, bytesRead)
-                                    totalRead += bytesRead
-                                    val now = System.currentTimeMillis()
-                                    if (now - lastReport > 250 || totalRead == totalBytes) {
-                                        lastReport = now
-                                        val percent = if (totalBytes > 0) ((totalRead * 100) / totalBytes).toInt() else -1
-                                        onProgress(percent, totalRead, totalBytes)
-                                        updateNotification(percent, totalRead, totalBytes)
-                                    }
-                                }
-                                out.flush()
-                            }
+                    if (!response.isSuccessful) {
+                        try {
+                            response.close()
+                        } catch (_: Exception) {
                         }
+                        throw Exception(context.getString(R.string.download_error_general))
+                    }
+
+                    val contentTypeHeader = response.headers
+                        .firstOrNull { it.first.equals("Content-Type", ignoreCase = true) }
+                        ?.second
+                        .orEmpty()
+                    val body = response.body
+                    if (body == null || contentTypeHeader.contains("text/html", ignoreCase = true)) {
+                        throw Exception(context.getString(R.string.download_error_general))
+                    }
+
+                    val supportsResume = response.code == 206
+                    val baseOffset = if (offset > 0 && supportsResume) offset else 0L
+                    if (offset > 0 && !supportsResume) {
+                        // Server ignored the range: start this file again from zero.
+                        if (runtime.contentUri != null) {
+                            try {
+                                context.contentResolver.delete(runtime.contentUri!!, null, null)
+                            } catch (_: Exception) {
+                            }
+                            runtime.contentUri = null
+                        }
+                        runtime.resumeOffset = 0L
+                    }
+                    val length = body.contentLength()
+                    val totalBytes = if (baseOffset > 0L && length > 0L) length + baseOffset else length
+                    runtime.totalBytes = if (totalBytes > 0L) totalBytes else 0L
+                    updateNotification(
+                        if (totalBytes > 0L) ((baseOffset * 100) / totalBytes).toInt() else -1,
+                        baseOffset,
+                        totalBytes,
+                        paused = false
+                    )
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val relativeSubfolder = if (isAudio) "Music/Phantom" else "Download/Phantom"
+                        if (runtime.contentUri == null) {
+                            val contentValues = ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, cleanName)
+                                put(MediaStore.MediaColumns.MIME_TYPE, runtime.mimeType)
+                                put(MediaStore.MediaColumns.RELATIVE_PATH, relativeSubfolder)
+                                put(MediaStore.MediaColumns.IS_PENDING, 1)
+                            }
+                            val collection = if (isAudio) {
+                                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            } else {
+                                MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            }
+                            runtime.contentUri = context.contentResolver.insert(collection, contentValues)
+                                ?: throw Exception(context.getString(R.string.download_error_general))
+                            runtime.displayPath = "$relativeSubfolder/$cleanName"
+                        }
+                        val uri = runtime.contentUri!!
+                        val outputStream: OutputStream = context.contentResolver.openOutputStream(
+                            uri,
+                            if (baseOffset > 0) "wa" else "w"
+                        ) ?: throw Exception(context.getString(R.string.download_error_general))
+
+                        val totalRead = copyToOutput(
+                            runtime = runtime,
+                            body = body,
+                            outputStream = outputStream,
+                            startOffset = baseOffset,
+                            totalBytes = totalBytes,
+                            onProgress = { percent, downloaded, total, isPaused ->
+                                updateNotification(percent, downloaded, total, isPaused)
+                            }
+                        )
 
                         if (totalRead <= 0L || (totalBytes > 0L && totalRead < totalBytes)) {
                             throw Exception(context.getString(R.string.download_error_general))
                         }
 
-                        // Lepaskan pending agar langsung terdeteksi semua aplikasi eksternal
-                        contentValues.clear()
-                        contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                        context.contentResolver.update(uri, contentValues, null, null)
+                        val finishValues = ContentValues().apply {
+                            put(MediaStore.MediaColumns.IS_PENDING, 0)
+                        }
+                        context.contentResolver.update(uri, finishValues, null, null)
 
-                        val displayPath = "$relativeSubfolder/$cleanName"
-                        showCompletedNotification(uri, displayPath)
-                        isSuccess = true
-
+                        showCompletedNotification()
                         return@withContext Result.success(
                             DownloadedFileInfo(
                                 fileName = cleanName,
                                 fileUri = uri.toString(),
-                                filePath = displayPath,
+                                filePath = runtime.displayPath,
                                 fileSize = totalRead,
-                                mimeType = mimeType
+                                mimeType = runtime.mimeType
                             )
                         )
-                    } finally {
-                        if (!isSuccess) {
-                            try {
-                                context.contentResolver.delete(uri, null, null)
-                            } catch (_: Exception) {}
+                    } else {
+                        val hasStoragePerm = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!hasStoragePerm) {
+                            throw SecurityException(context.getString(R.string.download_storage_permission_denied))
                         }
-                    }
-                } else {
-                    // Fallback untuk Android 8.0 - 9.0 (API 26 - 28)
-                    val hasStoragePerm = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.WRITE_EXTERNAL_STORAGE
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (!hasStoragePerm) {
-                        try {
-                            response.close()
-                        } catch (_: Exception) {}
-                        return@withContext Result.failure(
-                            SecurityException(context.getString(R.string.download_storage_permission_denied))
+
+                        val baseDir = Environment.getExternalStoragePublicDirectory(
+                            if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_DOWNLOADS
                         )
-                    }
-
-                    val baseDir = Environment.getExternalStoragePublicDirectory(
-                        if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_DOWNLOADS
-                    )
-                    val targetDir = File(baseDir, "Phantom")
-                    if (!targetDir.exists() && !targetDir.mkdirs()) {
-                        throw Exception(context.getString(R.string.download_error_general))
-                    }
-
-                    val targetFile = File(targetDir, cleanName)
-                    var isSuccess = false
-                    try {
-                        val outputStream = FileOutputStream(targetFile)
-
-                        var totalRead = 0L
-                        var lastReport = 0L
-                        val buffer = ByteArray(32 * 1024)
-                        var bytesRead: Int
-
-                        outputStream.use { out ->
-                            body.byteStream().use { inStream ->
-                                while (inStream.read(buffer).also { bytesRead = it } != -1) {
-                                    out.write(buffer, 0, bytesRead)
-                                    totalRead += bytesRead
-                                    val now = System.currentTimeMillis()
-                                    if (now - lastReport > 250 || totalRead == totalBytes) {
-                                        lastReport = now
-                                        val percent = if (totalBytes > 0) ((totalRead * 100) / totalBytes).toInt() else -1
-                                        onProgress(percent, totalRead, totalBytes)
-                                        updateNotification(percent, totalRead, totalBytes)
-                                    }
-                                }
-                                out.flush()
-                            }
+                        val targetDir = File(baseDir, "Phantom")
+                        if (!targetDir.exists() && !targetDir.mkdirs()) {
+                            throw Exception(context.getString(R.string.download_error_general))
                         }
+                        val targetFile = File(targetDir, cleanName)
+                        runtime.displayPath = targetFile.absolutePath
 
-                        if (totalRead <= 0L || (totalBytes > 0L && totalRead < totalBytes) || !targetFile.exists() || targetFile.length() <= 0L) {
+                        val outputStream = FileOutputStream(targetFile, baseOffset > 0)
+                        val totalRead = copyToOutput(
+                            runtime = runtime,
+                            body = body,
+                            outputStream = outputStream,
+                            startOffset = baseOffset,
+                            totalBytes = totalBytes,
+                            onProgress = { percent, downloaded, total, isPaused ->
+                                updateNotification(percent, downloaded, total, isPaused)
+                            }
+                        )
+
+                        if (totalRead <= 0L || (totalBytes > 0L && totalRead < totalBytes) ||
+                            !targetFile.exists() || targetFile.length() <= 0L
+                        ) {
                             throw Exception(context.getString(R.string.download_error_general))
                         }
 
@@ -463,48 +560,125 @@ object PhantomDownloader {
                         MediaScannerConnection.scanFile(
                             context,
                             arrayOf(targetFile.absolutePath),
-                            arrayOf(mimeType),
+                            arrayOf(runtime.mimeType),
                             null
                         )
 
-                        val displayPath = targetFile.absolutePath
-                        showCompletedNotification(fileUri, displayPath)
-                        isSuccess = true
-
+                        showCompletedNotification()
                         return@withContext Result.success(
                             DownloadedFileInfo(
                                 fileName = cleanName,
                                 fileUri = fileUri.toString(),
-                                filePath = displayPath,
+                                filePath = targetFile.absolutePath,
                                 fileSize = totalRead,
-                                mimeType = mimeType
+                                mimeType = runtime.mimeType
                             )
                         )
-                    } finally {
-                        if (!isSuccess && targetFile.exists()) {
-                            try {
-                                targetFile.delete()
-                            } catch (_: Exception) {}
-                        }
+                    }
+                } catch (cancel: DownloadCancelledException) {
+                    lastError = cancel
+                    break
+                } catch (e: Exception) {
+                    if (runtime.cancelled) {
+                        lastError = DownloadCancelledException()
+                        break
+                    }
+                    lastError = e
+                    if (attempt < 3) {
+                        delay(1000)
+                        continue
+                    }
+                } finally {
+                    try {
+                        response?.close()
+                    } catch (_: Exception) {
                     }
                 }
-            } catch (e: Exception) {
-                lastError = e
-                if (attempt < 3) {
-                    delay(1000)
-                    continue
-                }
-            } finally {
-                try {
-                    response.close()
-                } catch (_: Exception) {}
             }
+
+            if (runtime.cancelled) {
+                cleanupPartial(runtime)
+                _downloadStates.update { it - runtime.videoId }
+                try {
+                    notificationManager?.cancel(runtime.notificationId)
+                } catch (_: Exception) {
+                }
+                return@withContext Result.failure(DownloadCancelledException())
+            }
+
+            cleanupPartial(runtime)
+            try {
+                notificationManager?.cancel(runtime.notificationId)
+            } catch (_: Exception) {
+            }
+            Result.failure(lastError ?: Exception(context.getString(R.string.download_error_general)))
         }
 
-        try {
-            notificationManager?.cancel(notificationId)
-        } catch (_: Exception) {}
-        Result.failure(lastError ?: Exception(context.getString(R.string.download_error_general)))
+    private suspend fun copyToOutput(
+        runtime: DownloadRuntime,
+        body: HttpResponseBody,
+        outputStream: OutputStream,
+        startOffset: Long,
+        totalBytes: Long,
+        onProgress: (percent: Int, downloaded: Long, total: Long, paused: Boolean) -> Unit
+    ): Long {
+        var totalRead = startOffset
+        var lastReport = 0L
+        val buffer = ByteArray(32 * 1024)
+        var pausedStateShown = false
+
+        body.byteStream().use { input ->
+            outputStream.use { output ->
+                while (true) {
+                    if (runtime.cancelled) throw DownloadCancelledException()
+                    if (runtime.paused) {
+                        if (!pausedStateShown) {
+                            pausedStateShown = true
+                            output.flush()
+                            val percent = if (totalBytes > 0) ((totalRead * 100) / totalBytes).toInt() else -1
+                            publishState(
+                                runtime,
+                                DownloadState.Paused(runtime.quality.label, percent, totalRead, totalBytes)
+                            )
+                            onProgress(percent, totalRead, totalBytes, true)
+                        }
+                        while (runtime.paused && !runtime.cancelled) {
+                            delay(250)
+                        }
+                        if (runtime.cancelled) throw DownloadCancelledException()
+                        pausedStateShown = false
+                        publishState(
+                            runtime,
+                            DownloadState.Downloading(
+                                runtime.quality.label,
+                                if (totalBytes > 0) ((totalRead * 100) / totalBytes).toInt() else -1,
+                                totalRead,
+                                totalBytes
+                            )
+                        )
+                    }
+
+                    val bytesRead = input.read(buffer)
+                    if (bytesRead == -1) break
+                    output.write(buffer, 0, bytesRead)
+                    totalRead += bytesRead
+                    runtime.resumeOffset = totalRead
+
+                    val now = System.currentTimeMillis()
+                    if (now - lastReport > 250) {
+                        lastReport = now
+                        val percent = if (totalBytes > 0) ((totalRead * 100) / totalBytes).toInt() else -1
+                        publishState(
+                            runtime,
+                            DownloadState.Downloading(runtime.quality.label, percent, totalRead, totalBytes)
+                        )
+                        onProgress(percent, totalRead, totalBytes, false)
+                    }
+                }
+                output.flush()
+            }
+        }
+        return totalRead
     }
 
     fun openDownloadedFile(context: Context, fileUriString: String, mimeType: String) {

@@ -254,15 +254,15 @@ private fun PhantomWordmark(
 
     val rimStrokePx = with(density) { 1.15.dp.toPx() }
     val outerGlowBlurPx = with(density) { 8.dp.toPx() }
-    val crimsonGlowBlurPx = with(density) { 6.dp.toPx() }
+    val crimsonGlowBlurPx = with(density) { 4.dp.toPx() }
     val crimsonOffsetPx = with(density) { 0.8.dp.toPx() }
 
     val baseStyle = remember {
         TextStyle(
             fontFamily = PhantomBrandFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 18.5.sp,
-            letterSpacing = 2.6.sp
+            fontWeight = FontWeight.Black,
+            fontSize = 19.5.sp,
+            letterSpacing = 2.2.sp
         )
     }
 
@@ -310,7 +310,7 @@ private fun PhantomWordmark(
             text = text,
             maxLines = 1,
             style = baseStyle.copy(
-                color = BrandTextGlowCrimson.copy(alpha = 0.16f),
+                color = BrandTextGlowCrimson.copy(alpha = 0.07f),
                 shadow = Shadow(
                     color = BrandTextGlowCrimson,
                     offset = Offset(crimsonOffsetPx, crimsonOffsetPx),

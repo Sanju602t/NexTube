@@ -330,6 +330,14 @@ class PhantomPlayerController(context: Context) {
     }
 }
 
+/**
+ * Hosts the pooled WebView inside a small, Compose-owned FrameLayout.
+ *
+ * Compose never receives the WebView itself, so Compose never adds or removes it while a frame
+ * is drawn. The pool moves the WebView on the next main-loop turn, outside the draw pass.
+ * This prevents the Android 10 crash "ViewGroup.dispatchGetDisplayList ... mViewFlags on a null
+ * object reference", which comes from reparenting a child view during a traversal.
+ */
 @Composable
 fun PhantomGhostSurface(
     videoId: String,
@@ -341,9 +349,14 @@ fun PhantomGhostSurface(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            PhantomPlayerPool.acquire(ctx, videoId, startSeconds, controller, bridge)
+            FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK) }
         },
-        update = { /* controller maintains internal state */ }
+        update = { container ->
+            PhantomPlayerPool.attachToContainer(container, videoId, startSeconds, controller, bridge)
+        },
+        onRelease = { container ->
+            PhantomPlayerPool.detachFromContainer(container)
+        }
     )
 }
 
@@ -412,6 +425,9 @@ object PhantomPlayerPool {
     private var owner: PhantomPlayerController? = null
     private var host: java.lang.ref.WeakReference<Activity>? = null
     private var appContext: Context? = null
+
+    /** Maps each Compose host container to the session key it currently shows. */
+    private val containerKeys = java.util.WeakHashMap<FrameLayout, String>()
 
     private const val RESET_JS = """
         try {
@@ -533,25 +549,88 @@ object PhantomPlayerPool {
         }
         owner = null
         forwarder.target = null
-        (view.parent as? ViewGroup)?.removeView(view)
 
-        if (dirty || !forwarder.ready) {
-            // Quality / audio-only / captions etc. changed: don't leak that into the next video.
-            discard()
+        // Detach and re-park on the next loop turn: reparenting a view while the window draws
+        // leaves a null child slot inside ViewGroup and crashes dispatchGetDisplayList.
+        main.post {
+            (view.parent as? ViewGroup)?.removeView(view)
+
+            if (dirty || !forwarder.ready) {
+                // Quality / audio-only / captions etc. changed: don't leak that into the next video.
+                discard()
+                val act = host?.get()
+                if (act != null && !act.isFinishing && !act.isDestroyed) {
+                    main.post { try { prewarm(act) } catch (_: Exception) {} }
+                }
+                return@post
+            }
+
+            (view as? PhantomBackgroundWebView)?.updateRendererPriority(important = false, waivedWhenNotVisible = true)
+            view.evaluateJavascript(RESET_JS, null)
             val act = host?.get()
             if (act != null && !act.isFinishing && !act.isDestroyed) {
-                main.post { try { prewarm(act) } catch (_: Exception) {} }
+                park(view as PhantomBackgroundWebView, act)
+            } else {
+                (view.context as? MutableContextWrapper)?.baseContext = appContext
+            }
+        }
+    }
+
+    /**
+     * Shows [videoId] inside [container]. All view moves happen on a later main-loop turn, so a
+     * Compose attach/release never reparents the WebView in the middle of a draw pass.
+     */
+    fun attachToContainer(
+        container: FrameLayout,
+        videoId: String,
+        startSeconds: Float,
+        controller: PhantomPlayerController,
+        bridge: PhantomPlayerBridge
+    ) {
+        val key = "${System.identityHashCode(controller)}|$videoId|$startSeconds"
+        if (containerKeys[container] == key && container.childCount > 0) return
+        containerKeys[container] = key
+        main.post { attachIntoContainer(container, key, videoId, startSeconds, controller, bridge, retries = 5) }
+    }
+
+    private fun attachIntoContainer(
+        container: FrameLayout,
+        key: String,
+        videoId: String,
+        startSeconds: Float,
+        controller: PhantomPlayerController,
+        bridge: PhantomPlayerBridge,
+        retries: Int
+    ) {
+        if (containerKeys[container] != key) return
+        if (!container.isAttachedToWindow) {
+            if (retries <= 0) return
+            container.postOnAnimation {
+                attachIntoContainer(container, key, videoId, startSeconds, controller, bridge, retries - 1)
             }
             return
         }
+        val current = webView
+        if (current != null && owner === controller && current.parent === container) return
 
-        (view as? PhantomBackgroundWebView)?.updateRendererPriority(important = false, waivedWhenNotVisible = true)
-        view.evaluateJavascript(RESET_JS, null)
-        val act = host?.get()
-        if (act != null && !act.isFinishing && !act.isDestroyed) {
-            park(view as PhantomBackgroundWebView, act)
-        } else {
-            (view.context as? MutableContextWrapper)?.baseContext = appContext ?: return
+        val v = acquire(container.context, videoId, startSeconds, controller, bridge)
+        (v.parent as? ViewGroup)?.removeView(v)
+        while (container.childCount > 0) container.removeViewAt(0)
+        container.addView(
+            v,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    /** Forgets a released Compose container and detaches its child on a later loop turn. */
+    fun detachFromContainer(container: FrameLayout) {
+        containerKeys.remove(container)
+        main.post {
+            if (containerKeys.containsKey(container)) return@post
+            if (container.childCount > 0) container.removeViewAt(0)
         }
     }
 
@@ -576,7 +655,9 @@ object PhantomPlayerPool {
     }
 
     private fun destroyView(v: WebView) {
-        val action = Runnable {
+        // Always post: a destroy caused by a renderer crash must not remove a child while the
+        // window tree is being drawn.
+        main.post {
             try {
                 (v.parent as? ViewGroup)?.removeView(v)
                 v.stopLoading()
@@ -586,7 +667,6 @@ object PhantomPlayerPool {
             } catch (_: Exception) {
             }
         }
-        if (Looper.myLooper() == Looper.getMainLooper()) action.run() else main.post(action)
     }
 
     @SuppressLint("SetJavaScriptEnabled")

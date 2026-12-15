@@ -105,6 +105,47 @@ class InnerTubeClient(
         }
     }
 
+    /**
+     * Shorts-only feed page. The search response of a Shorts query carries a Shorts shelf
+     * (`shortsLockupViewModel`); long video results in the same response are ignored.
+     */
+    suspend fun fetchShortsFeedPage(
+        query: String = "#shorts",
+        continuation: String? = null
+    ): FeedResult = withContext(Dispatchers.IO) {
+        try {
+            val bodyJson = JSONObject().apply {
+                put("context", createClientContext())
+                if (!continuation.isNullOrBlank()) {
+                    put("continuation", continuation)
+                } else {
+                    put("query", query.ifBlank { "#shorts" })
+                }
+            }
+            val request = HttpRequest.Builder()
+                .url(PhantomConfig.getSearchEndpoint())
+                .header("Content-Type", "application/json")
+                .header("User-Agent", userAgent)
+                .post(bodyJson.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            val responseBody = httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext FeedResult(errorMessage = "HTTP ${response.code}")
+                }
+                response.body?.string()
+                    ?: return@withContext FeedResult(errorMessage = "Empty response")
+            }
+            return@withContext InnerTubeParser.parseShortsWithContinuation(responseBody)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            return@withContext FeedResult(errorMessage = detail)
+        }
+    }
+
     suspend fun fetchFeed(query: String = "trending"): List<VideoItem> = withContext(Dispatchers.IO) {
         return@withContext fetchFeedPage(query = query).videos
     }

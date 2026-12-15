@@ -80,7 +80,7 @@ fun PlayerEndscreenOverlay(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = stringResource(R.string.player_close),
-                    tint = TextPrimary,
+                    tint = com.phantom.tube.core.theme.PlayerChromeIcon,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -150,7 +150,7 @@ private fun EndscreenCardItem(
                 .width(68.dp)
                 .height(46.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF181818))
+                .background(CardBackground)
         ) {
             if (video.thumbnailUrl.isNotBlank()) {
                 PhantomAsyncImage(

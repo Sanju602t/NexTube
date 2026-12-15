@@ -838,6 +838,25 @@ object PlayerWebAssets {
                         } catch(e) {}
                     }
                 }
+                // The API player renders captions in this document. Click the subtitle
+                // button when its state differs, then force the caption layer to match.
+                var subBtn = document.querySelector('.ytp-subtitles-button');
+                if (subBtn) {
+                    var pressed = (subBtn.getAttribute('aria-pressed') === 'true');
+                    if (enabled && !pressed) subBtn.click();
+                    else if (!enabled && pressed) subBtn.click();
+                }
+                var lockEl = document.getElementById('phantom-caption-lock');
+                if (!lockEl) {
+                    lockEl = document.createElement('style');
+                    lockEl.id = 'phantom-caption-lock';
+                    document.head.appendChild(lockEl);
+                }
+                if (enabled) {
+                    lockEl.textContent = '.ytp-caption-window-container, .caption-window, .captions-text, .caption-visual-line, .ytp-caption-segment { display: block !important; visibility: visible !important; opacity: 1 !important; z-index: 2147483647 !important; }';
+                } else {
+                    lockEl.textContent = '.ytp-caption-window-container, .caption-window, .captions-text, .caption-visual-line, .ytp-caption-segment { display: none !important; visibility: hidden !important; opacity: 0 !important; }';
+                }
                 var iframe = document.querySelector('iframe');
                 if (iframe && iframe.contentWindow) {
                     iframe.contentWindow.postMessage({

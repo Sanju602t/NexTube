@@ -437,7 +437,7 @@ fun SubscriptionScreen(
                                             onClick = { refreshFeed(forceRefresh = true) },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = ControlSurfaceMuted,
-                                                contentColor = Color.White
+                                                contentColor = TextPrimary
                                             ),
                                             shape = RoundedCornerShape(18.dp),
                                             modifier = Modifier
