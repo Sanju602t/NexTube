@@ -455,7 +455,7 @@ fun SettingsScreen(
                     SettingsValueRow(
                         icon = PhantomIcons.History,
                         title = stringResource(R.string.settings_reco_taste_memory),
-                        valueText = stringResource(R.string.settings_reco_days, recoHalfLife.toString()),
+                        valueText = stringResource(R.string.settings_reco_days, recoHalfLife),
                         onClick = { showTasteMemoryDialog = true }
                     )
                     SettingsDivider()
@@ -571,7 +571,7 @@ fun SettingsScreen(
 
     if (showTasteMemoryDialog) {
         val options = com.phantom.tube.data.settings.PhantomPreferences.RECO_TASTE_OPTIONS.map { days ->
-            days to stringResource(R.string.settings_reco_days, days.toString())
+            days to stringResource(R.string.settings_reco_days, days)
         }
         SettingsSingleChoiceDialog(
             title = stringResource(R.string.settings_reco_taste_memory),
