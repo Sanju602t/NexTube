@@ -206,6 +206,106 @@ class PhantomPreferences(context: Context) {
     }
 
     // ==========================================
+    // 4.5 REKOMENDASI (ON-DEVICE RECOMMENDATIONS)
+    // ==========================================
+
+    private val _recoPersonalized = MutableStateFlow(prefs.getBoolean(KEY_RECO_PERSONALIZED, true))
+    val recoPersonalized: StateFlow<Boolean> = _recoPersonalized.asStateFlow()
+    fun setRecoPersonalized(enabled: Boolean) {
+        _recoPersonalized.value = enabled
+        prefs.edit().putBoolean(KEY_RECO_PERSONALIZED, enabled).apply()
+    }
+
+    private val _recoDiversity = MutableStateFlow(prefs.getFloat(KEY_RECO_DIVERSITY, 0.5f))
+    val recoDiversity: StateFlow<Float> = _recoDiversity.asStateFlow()
+    fun setRecoDiversity(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        _recoDiversity.value = clamped
+        prefs.edit().putFloat(KEY_RECO_DIVERSITY, clamped).apply()
+    }
+
+    private val _recoHalfLifeDays = MutableStateFlow(prefs.getInt(KEY_RECO_HALF_LIFE, 14).let { if (it in RECO_TASTE_OPTIONS) it else 14 })
+    val recoHalfLifeDays: StateFlow<Int> = _recoHalfLifeDays.asStateFlow()
+    fun setRecoHalfLifeDays(days: Int) {
+        val value = if (days in RECO_TASTE_OPTIONS) days else 14
+        _recoHalfLifeDays.value = value
+        prefs.edit().putInt(KEY_RECO_HALF_LIFE, value).apply()
+    }
+
+    private val _recoContextAware = MutableStateFlow(prefs.getBoolean(KEY_RECO_CONTEXT, false))
+    val recoContextAware: StateFlow<Boolean> = _recoContextAware.asStateFlow()
+    fun setRecoContextAware(enabled: Boolean) {
+        _recoContextAware.value = enabled
+        prefs.edit().putBoolean(KEY_RECO_CONTEXT, enabled).apply()
+    }
+
+    private val _recoLearnWatch = MutableStateFlow(prefs.getBoolean(KEY_RECO_LEARN_WATCH, true))
+    val recoLearnWatch: StateFlow<Boolean> = _recoLearnWatch.asStateFlow()
+    fun setRecoLearnWatch(enabled: Boolean) {
+        _recoLearnWatch.value = enabled
+        prefs.edit().putBoolean(KEY_RECO_LEARN_WATCH, enabled).apply()
+    }
+
+    private val _recoLearnSearch = MutableStateFlow(prefs.getBoolean(KEY_RECO_LEARN_SEARCH, true))
+    val recoLearnSearch: StateFlow<Boolean> = _recoLearnSearch.asStateFlow()
+    fun setRecoLearnSearch(enabled: Boolean) {
+        _recoLearnSearch.value = enabled
+        prefs.edit().putBoolean(KEY_RECO_LEARN_SEARCH, enabled).apply()
+    }
+
+    private val _recoLearnLikes = MutableStateFlow(prefs.getBoolean(KEY_RECO_LEARN_LIKES, true))
+    val recoLearnLikes: StateFlow<Boolean> = _recoLearnLikes.asStateFlow()
+    fun setRecoLearnLikes(enabled: Boolean) {
+        _recoLearnLikes.value = enabled
+        prefs.edit().putBoolean(KEY_RECO_LEARN_LIKES, enabled).apply()
+    }
+
+    private val _recoPauseLearning = MutableStateFlow(prefs.getBoolean(KEY_RECO_PAUSED, false))
+    val recoPauseLearning: StateFlow<Boolean> = _recoPauseLearning.asStateFlow()
+    fun setRecoPauseLearning(paused: Boolean) {
+        _recoPauseLearning.value = paused
+        prefs.edit().putBoolean(KEY_RECO_PAUSED, paused).apply()
+    }
+
+    private val _recoBlockedChannels = MutableStateFlow(prefs.getStringSet(KEY_RECO_BLOCKED_CHANNELS, emptySet())?.toSet() ?: emptySet())
+    val recoBlockedChannels: StateFlow<Set<String>> = _recoBlockedChannels.asStateFlow()
+    fun addRecoBlockedChannel(channelKey: String, channelTitle: String) {
+        if (channelKey.isBlank()) return
+        val entry = "$channelKey|$channelTitle"
+        val updated = _recoBlockedChannels.value + entry
+        _recoBlockedChannels.value = updated
+        prefs.edit().putStringSet(KEY_RECO_BLOCKED_CHANNELS, updated).apply()
+    }
+    fun isRecoChannelBlocked(channelKey: String, channelTitle: String): Boolean {
+        val id = channelKey.trim().lowercase()
+        val title = channelTitle.trim().lowercase()
+        return _recoBlockedChannels.value.any { entry ->
+            val parts = entry.split("|", limit = 2)
+            parts[0].lowercase() == id && id.isNotBlank() || parts.getOrNull(1)?.lowercase() == title && title.isNotBlank()
+        }
+    }
+    fun removeRecoBlockedChannel(entry: String) {
+        val updated = _recoBlockedChannels.value - entry
+        _recoBlockedChannels.value = updated
+        prefs.edit().putStringSet(KEY_RECO_BLOCKED_CHANNELS, updated).apply()
+    }
+
+    private val _recoBlockedTopics = MutableStateFlow(prefs.getStringSet(KEY_RECO_BLOCKED_TOPICS, emptySet())?.toSet() ?: emptySet())
+    val recoBlockedTopics: StateFlow<Set<String>> = _recoBlockedTopics.asStateFlow()
+    fun blockRecoTopic(topic: String) {
+        val key = topic.trim().lowercase()
+        if (key.isBlank()) return
+        val updated = _recoBlockedTopics.value + key
+        _recoBlockedTopics.value = updated
+        prefs.edit().putStringSet(KEY_RECO_BLOCKED_TOPICS, updated).apply()
+    }
+    fun removeRecoBlockedTopic(topic: String) {
+        val updated = _recoBlockedTopics.value - topic
+        _recoBlockedTopics.value = updated
+        prefs.edit().putStringSet(KEY_RECO_BLOCKED_TOPICS, updated).apply()
+    }
+
+    // ==========================================
     // 5. CACHE MANAGEMENT
     // ==========================================
 
@@ -305,5 +405,18 @@ class PhantomPreferences(context: Context) {
         internal const val KEY_APP_LANGUAGE = "pref_app_language"
         private const val KEY_CONTENT_COUNTRY = "pref_content_country"
         private const val KEY_PAUSE_WATCH_HISTORY = "pref_pause_watch_history"
+
+        private const val KEY_RECO_PERSONALIZED = "pref_reco_personalized"
+        private const val KEY_RECO_DIVERSITY = "pref_reco_diversity"
+        private const val KEY_RECO_HALF_LIFE = "pref_reco_half_life"
+        private const val KEY_RECO_CONTEXT = "pref_reco_context"
+        private const val KEY_RECO_LEARN_WATCH = "pref_reco_learn_watch"
+        private const val KEY_RECO_LEARN_SEARCH = "pref_reco_learn_search"
+        private const val KEY_RECO_LEARN_LIKES = "pref_reco_learn_likes"
+        private const val KEY_RECO_PAUSED = "pref_reco_paused"
+        private const val KEY_RECO_BLOCKED_CHANNELS = "pref_reco_blocked_channels"
+        private const val KEY_RECO_BLOCKED_TOPICS = "pref_reco_blocked_topics"
+
+        val RECO_TASTE_OPTIONS = listOf(7, 14, 30)
     }
 }

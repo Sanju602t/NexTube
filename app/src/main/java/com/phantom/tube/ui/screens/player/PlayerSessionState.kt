@@ -130,6 +130,11 @@ class PlayerSessionState(
     var sleepTimerRemainingSec by mutableStateOf<Int?>(null)
     var lastRecordedPositionSec by mutableFloatStateOf(0f)
 
+    // Reco early-skip tracking: highest position seen for the current video.
+    private var recoTrackedVideo: VideoItem? = null
+    private var recoTrackedVideoId: String = ""
+    private var recoTrackedMaxSec: Float = 0f
+
     var mediaService by mutableStateOf<PhantomMediaService?>(null)
 
     var isOfflineWaiting by mutableStateOf(false)
@@ -679,6 +684,19 @@ class PlayerSessionState(
                 if (reportingVideoId.isNotBlank() && reportingVideoId != currentVideo.id) {
                     return@runOnMain
                 }
+
+                // Early skip (<10s) feeds a negative signal to the reco engine.
+                val recoVid = currentVideo
+                if (recoVid.id != recoTrackedVideoId) {
+                    val prev = recoTrackedVideo
+                    if (prev != null && prev.id != recoVid.id && recoTrackedMaxSec > 0.1f && recoTrackedMaxSec < 10f) {
+                        scope.launch { repository.learnEarlySkip(prev) }
+                    }
+                    recoTrackedVideo = recoVid
+                    recoTrackedVideoId = recoVid.id
+                    recoTrackedMaxSec = 0f
+                }
+                if (current > recoTrackedMaxSec) recoTrackedMaxSec = current
 
                 if (kotlin.math.abs(current - lastObservedPlaybackSec) >= 0.1f) {
                     val delta = current - lastObservedPlaybackSec

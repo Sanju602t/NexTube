@@ -78,6 +78,7 @@ class PhantomApp : Application(), PhantomImageLoaderFactory {
             searchHistoryDao = database.searchHistoryDao(),
             subscriptionDao = database.subscriptionDao(),
             downloadDao = database.downloadDao(),
+            recoDao = database.recoDao(),
             preferences = preferences
         )
 

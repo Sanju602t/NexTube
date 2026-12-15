@@ -4,6 +4,7 @@ import com.phantom.tube.core.database.DownloadDao
 import com.phantom.tube.core.database.DownloadEntity
 import com.phantom.tube.core.database.FavoriteDao
 import com.phantom.tube.core.database.FavoriteEntity
+import com.phantom.tube.core.database.RecoDao
 import com.phantom.tube.core.database.SearchHistoryDao
 import com.phantom.tube.core.database.SearchHistoryEntity
 import com.phantom.tube.core.database.SubscriptionDao
@@ -17,6 +18,10 @@ import com.phantom.tube.data.model.FeedResult
 import com.phantom.tube.data.model.NextQueue
 import com.phantom.tube.data.model.SponsorSegment
 import com.phantom.tube.data.model.VideoItem
+import com.phantom.tube.data.reco.RecoConfig
+import com.phantom.tube.data.reco.RecoEngine
+import com.phantom.tube.data.reco.RecoPolicy
+import com.phantom.tube.data.reco.RecoSignal
 import com.phantom.tube.data.settings.PhantomPreferences
 import com.phantom.tube.data.sponsorblock.SponsorBlockClient
 import kotlinx.coroutines.flow.Flow
@@ -39,8 +44,11 @@ class PhantomRepository(
     private val searchHistoryDao: SearchHistoryDao,
     private val subscriptionDao: SubscriptionDao,
     private val downloadDao: DownloadDao? = null,
+    recoDao: RecoDao? = null,
     val preferences: PhantomPreferences? = null
 ) {
+    private val recoEngine: RecoEngine? = recoDao?.let { RecoEngine(it) }
+    private val learnedFullWatchIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     init {
         innerTubeClient.regionCodeProvider = {
             preferences?.contentCountry?.value ?: RegionHelper.resolveDefaultCountry()
@@ -107,7 +115,7 @@ class PhantomRepository(
         if (!continuation.isNullOrBlank() && !continuation.startsWith("history_") && !continuation.startsWith("smart_")) {
             val pageResult = innerTubeClient.fetchFeedPage(continuation = continuation)
             if (pageResult.videos.isNotEmpty()) {
-                return pageResult
+                return pageResult.copy(videos = rankVideos(pageResult.videos))
             }
         }
 
@@ -428,7 +436,7 @@ class PhantomRepository(
             mixed
         }
 
-        return FeedResult(videos = finalVideos, continuationToken = nextToken)
+        return FeedResult(videos = rankVideos(finalVideos), continuationToken = nextToken)
     }
 
     suspend fun getFeedPage(
@@ -440,14 +448,16 @@ class PhantomRepository(
         val result = innerTubeClient.fetchFeedPage(query = query, continuation = continuation)
         if (refreshNonce > 0 && continuation.isNullOrBlank() && result.videos.size > 1) {
             return result.copy(
-                videos = reorderForRefresh(
-                    videos = result.videos,
-                    refreshNonce = refreshNonce,
-                    excludeLeadIds = excludeLeadIds
+                videos = rankVideos(
+                    reorderForRefresh(
+                        videos = result.videos,
+                        refreshNonce = refreshNonce,
+                        excludeLeadIds = excludeLeadIds
+                    )
                 )
             )
         }
-        return result
+        return result.copy(videos = rankVideos(result.videos))
     }
 
     suspend fun getFeed(query: String = "trending"): List<VideoItem> {
@@ -678,6 +688,7 @@ class PhantomRepository(
     suspend fun saveSearchQuery(query: String) {
         if (query.isNotBlank()) {
             searchHistoryDao.insertOrUpdate(SearchHistoryEntity(query = query.trim()))
+            learnSearch(query.trim())
         }
     }
 
@@ -725,6 +736,16 @@ class PhantomRepository(
                 watchedAt = System.currentTimeMillis()
             )
         )
+        // Full watch (80%+) feeds the taste profile once per video per session.
+        val fraction = if (resolvedDurationMs > 0L) positionMs.toFloat() / resolvedDurationMs.toFloat() else 0f
+        if (fraction >= 0.8f && learnedFullWatchIds.add(video.id)) {
+            val resolved = video.copy(
+                title = resolvedTitle,
+                channelTitle = resolvedChannelTitle,
+                channelId = resolvedChannelId
+            )
+            learnVideo(resolved, RecoSignal.WATCH_FULL)
+        }
     }
 
     suspend fun getLastPosition(videoId: String): Long {
@@ -780,7 +801,111 @@ class PhantomRepository(
                     durationText = video.durationText
                 )
             )
+            learnVideo(video, RecoSignal.LIKE)
         }
+    }
+
+    // ==========================================
+    // ON-DEVICE RECOMMENDATIONS
+    // ==========================================
+
+    val recoTaste: Flow<List<com.phantom.tube.core.database.TopicWeight>> =
+        recoEngine?.taste ?: kotlinx.coroutines.flow.flowOf(emptyList())
+
+    private suspend fun rankVideos(videos: List<VideoItem>): List<VideoItem> {
+        val engine = recoEngine ?: return videos
+        if (videos.isEmpty()) return videos
+        val prefs = preferences
+        val blockedChannels = prefs?.recoBlockedChannels?.value.orEmpty().flatMap { entry ->
+            val parts = entry.split("|", limit = 2)
+            listOf(parts[0], parts.getOrNull(1).orEmpty()).filter { it.isNotBlank() }
+        }.map { it.lowercase() }.toSet()
+        val watchedIds = try {
+            watchHistoryDao.getRecentWatched(limit = 200).map { it.videoId }.toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+        val config = RecoConfig(
+            personalized = prefs?.recoPersonalized?.value ?: true,
+            diversity = prefs?.recoDiversity?.value ?: 0.5f,
+            halfLifeDays = prefs?.recoHalfLifeDays?.value ?: 14,
+            contextAware = prefs?.recoContextAware?.value ?: false,
+            blockedChannels = blockedChannels,
+            blockedTopics = prefs?.recoBlockedTopics?.value.orEmpty(),
+            watchedIds = watchedIds
+        )
+        return try {
+            engine.rank(videos, config)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            videos
+        }
+    }
+
+    private fun canLearn(signal: RecoSignal): Boolean {
+        val prefs = preferences
+        return RecoPolicy.shouldLearn(
+            personalized = prefs?.recoPersonalized?.value ?: true,
+            pauseLearning = prefs?.recoPauseLearning?.value ?: false,
+            pauseWatchHistory = prefs?.pauseWatchHistory?.value ?: false,
+            signal = signal,
+            learnFromWatch = prefs?.recoLearnWatch?.value ?: true,
+            learnFromSearch = prefs?.recoLearnSearch?.value ?: true,
+            learnFromLikes = prefs?.recoLearnLikes?.value ?: true
+        )
+    }
+
+    suspend fun learnVideo(video: VideoItem, signal: RecoSignal) {
+        val engine = recoEngine ?: return
+        if (!canLearn(signal)) return
+        engine.learn(video, signal, contextAware = preferences?.recoContextAware?.value ?: false)
+    }
+
+    suspend fun learnSearch(query: String) {
+        val engine = recoEngine ?: return
+        if (query.isBlank() || !canLearn(RecoSignal.SEARCH)) return
+        engine.learnQuery(query, RecoSignal.SEARCH, contextAware = preferences?.recoContextAware?.value ?: false)
+    }
+
+    /** Player switched away from a video after only a few seconds. */
+    suspend fun learnEarlySkip(video: VideoItem) {
+        learnVideo(video, RecoSignal.SKIP)
+    }
+
+    suspend fun notInterested(video: VideoItem) {
+        recoEngine?.hideVideo(video.id)
+        learnVideo(video, RecoSignal.NOT_INTERESTED)
+    }
+
+    suspend fun dontRecommendChannel(video: VideoItem) {
+        val channelKey = RecoEngine.channelKeyOf(video)
+        preferences?.addRecoBlockedChannel(channelKey, video.channelTitle)
+        recoEngine?.hideVideo(video.id)
+        learnVideo(video, RecoSignal.NOT_INTERESTED)
+    }
+
+    suspend fun showLessLikeThis(video: VideoItem) {
+        recoEngine?.hideVideo(video.id)
+        learnVideo(video, RecoSignal.SHOW_LESS)
+    }
+
+    suspend fun adjustRecoTopic(key: String, delta: Float) {
+        recoEngine?.adjustKey(key, delta)
+    }
+
+    suspend fun deleteRecoTopic(key: String) {
+        recoEngine?.deleteKey(key)
+    }
+
+    suspend fun resetRecoProfile() {
+        recoEngine?.clearAll()
+    }
+
+    suspend fun exportRecoProfile(): String = recoEngine?.exportJson() ?: ""
+
+    suspend fun importRecoProfile(json: String) {
+        recoEngine?.importJson(json)
     }
 
     // Subscriptions

@@ -9,6 +9,21 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.phantom.tube.BuildConfig
 import com.phantom.tube.R
 import com.phantom.tube.core.theme.YouTubeDark
@@ -90,6 +108,17 @@ fun SettingsScreen(
 
     val pauseWatchHistory by preferences.pauseWatchHistory.collectAsState()
 
+    val recoPersonalized by preferences.recoPersonalized.collectAsState()
+    val recoDiversity by preferences.recoDiversity.collectAsState()
+    val recoHalfLife by preferences.recoHalfLifeDays.collectAsState()
+    val recoContext by preferences.recoContextAware.collectAsState()
+    val recoLearnWatch by preferences.recoLearnWatch.collectAsState()
+    val recoLearnSearch by preferences.recoLearnSearch.collectAsState()
+    val recoLearnLikes by preferences.recoLearnLikes.collectAsState()
+    val recoPaused by preferences.recoPauseLearning.collectAsState()
+    val recoBlockedChannels by preferences.recoBlockedChannels.collectAsState()
+    val recoBlockedTopics by preferences.recoBlockedTopics.collectAsState()
+
     var cacheSizeBytes by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         cacheSizeBytes = withContext(Dispatchers.IO) {
@@ -108,8 +137,13 @@ fun SettingsScreen(
     var showClearCacheConfirm by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showTasteMemoryDialog by remember { mutableStateOf(false) }
+    var showTasteScreen by remember { mutableStateOf(false) }
+    var showBlockedDialog by remember { mutableStateOf(false) }
 
-    BackHandler(onBack = onBackClick)
+    BackHandler {
+        if (showTasteScreen) showTasteScreen = false else onBackClick()
+    }
 
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -131,8 +165,9 @@ fun SettingsScreen(
     val currentRegionLabel = RegionHelper.SUPPORTED_REGIONS
         .firstOrNull { it.code == contentCountry }?.name ?: contentCountry
 
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(YouTubeDark)
     ) {
@@ -350,6 +385,146 @@ fun SettingsScreen(
             }
 
             item {
+                SettingsSectionHeader(stringResource(R.string.settings_section_recommendations))
+                SettingsGroupCard {
+                    SettingsToggleRow(
+                        icon = PhantomIcons.AutoAwesome,
+                        title = stringResource(R.string.settings_reco_personalized),
+                        subtitle = stringResource(R.string.settings_reco_personalized_desc),
+                        checked = recoPersonalized,
+                        onCheckedChange = { preferences.setRecoPersonalized(it) }
+                    )
+                    SettingsDivider()
+                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Icon(
+                                imageVector = PhantomIcons.Explore,
+                                contentDescription = null,
+                                tint = if (recoPersonalized) com.phantom.tube.core.theme.TextPrimary else com.phantom.tube.core.theme.TextMuted,
+                                modifier = Modifier.padding(end = 14.dp).width(21.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.settings_reco_diversity),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                                    color = com.phantom.tube.core.theme.TextPrimary
+                                )
+                                Text(
+                                    text = when {
+                                        recoDiversity < 0.34f -> stringResource(R.string.settings_reco_diversity_focused)
+                                        recoDiversity > 0.66f -> stringResource(R.string.settings_reco_diversity_explorative)
+                                        else -> stringResource(R.string.settings_reco_diversity_balanced)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    color = com.phantom.tube.core.theme.TextSecondary
+                                )
+                            }
+                        }
+                        Slider(
+                            value = recoDiversity,
+                            onValueChange = { preferences.setRecoDiversity(it) },
+                            enabled = recoPersonalized,
+                            valueRange = 0f..1f,
+                            steps = 3,
+                            colors = SliderDefaults.colors(
+                                thumbColor = com.phantom.tube.core.theme.TextPrimary,
+                                activeTrackColor = com.phantom.tube.core.theme.YouTubeRed,
+                                inactiveTrackColor = com.phantom.tube.core.theme.GlassSurface
+                            )
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_reco_diversity_focused),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = com.phantom.tube.core.theme.TextMuted
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_reco_diversity_explorative),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = com.phantom.tube.core.theme.TextMuted
+                            )
+                        }
+                    }
+                    SettingsDivider()
+                    SettingsValueRow(
+                        icon = PhantomIcons.History,
+                        title = stringResource(R.string.settings_reco_taste_memory),
+                        valueText = stringResource(R.string.settings_reco_days, recoHalfLife.toString()),
+                        onClick = { showTasteMemoryDialog = true }
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = PhantomIcons.Bedtime,
+                        title = stringResource(R.string.settings_reco_context),
+                        subtitle = stringResource(R.string.settings_reco_context_desc),
+                        checked = recoContext,
+                        enabled = recoPersonalized,
+                        onCheckedChange = { preferences.setRecoContextAware(it) }
+                    )
+                }
+            }
+
+            item {
+                SettingsSectionHeader(stringResource(R.string.settings_reco_section_learning))
+                SettingsGroupCard {
+                    SettingsToggleRow(
+                        icon = PhantomIcons.History,
+                        title = stringResource(R.string.settings_reco_learn_watch),
+                        checked = recoLearnWatch,
+                        enabled = recoPersonalized && !recoPaused,
+                        onCheckedChange = { preferences.setRecoLearnWatch(it) }
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = PhantomIcons.SearchOff,
+                        title = stringResource(R.string.settings_reco_learn_search),
+                        checked = recoLearnSearch,
+                        enabled = recoPersonalized && !recoPaused,
+                        onCheckedChange = { preferences.setRecoLearnSearch(it) }
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = PhantomIcons.AutoAwesome,
+                        title = stringResource(R.string.settings_reco_learn_likes),
+                        checked = recoLearnLikes,
+                        enabled = recoPersonalized && !recoPaused,
+                        onCheckedChange = { preferences.setRecoLearnLikes(it) }
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = PhantomIcons.VisibilityOff,
+                        title = stringResource(R.string.settings_reco_pause_learning),
+                        subtitle = stringResource(R.string.settings_reco_pause_learning_desc),
+                        checked = recoPaused,
+                        enabled = recoPersonalized,
+                        onCheckedChange = { preferences.setRecoPauseLearning(it) }
+                    )
+                    SettingsDivider()
+                    SettingsValueRow(
+                        icon = PhantomIcons.Shield,
+                        title = stringResource(R.string.settings_reco_blocked),
+                        subtitle = stringResource(R.string.settings_reco_blocked_desc),
+                        valueText = if (recoBlockedChannels.isEmpty() && recoBlockedTopics.isEmpty()) "" else "${recoBlockedChannels.size + recoBlockedTopics.size}",
+                        onClick = { showBlockedDialog = true }
+                    )
+                    SettingsDivider()
+                    SettingsValueRow(
+                        icon = PhantomIcons.GraphicEq,
+                        title = stringResource(R.string.settings_reco_your_taste),
+                        subtitle = stringResource(R.string.settings_reco_your_taste_desc),
+                        valueText = "",
+                        onClick = { showTasteScreen = true }
+                    )
+                }
+            }
+
+            item {
                 SettingsSectionHeader(stringResource(R.string.settings_section_about))
                 SettingsGroupCard {
                     SettingsValueRow(
@@ -383,6 +558,38 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showTasteScreen) {
+        TasteScreen(
+            repository = repository,
+            preferences = preferences,
+            onBack = { showTasteScreen = false }
+        )
+    }
+    }
+
+    if (showTasteMemoryDialog) {
+        val options = com.phantom.tube.data.settings.PhantomPreferences.RECO_TASTE_OPTIONS.map { days ->
+            days to stringResource(R.string.settings_reco_days, days.toString())
+        }
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.settings_reco_taste_memory),
+            options = options,
+            selectedValue = recoHalfLife,
+            onSelect = { days -> preferences.setRecoHalfLifeDays(days) },
+            onDismiss = { showTasteMemoryDialog = false }
+        )
+    }
+
+    if (showBlockedDialog) {
+        BlockedListsDialog(
+            channels = recoBlockedChannels,
+            topics = recoBlockedTopics,
+            onRemoveChannel = { preferences.removeRecoBlockedChannel(it) },
+            onRemoveTopic = { preferences.removeRecoBlockedTopic(it) },
+            onDismiss = { showBlockedDialog = false }
+        )
     }
 
     if (showThemeDialog) {
@@ -575,4 +782,103 @@ fun SettingsScreen(
             onDismiss = { showFeedbackDialog = false }
         )
     }
+}
+
+@Composable
+private fun BlockedListsDialog(
+    channels: Set<String>,
+    topics: Set<String>,
+    onRemoveChannel: (String) -> Unit,
+    onRemoveTopic: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val emptyText = stringResource(R.string.settings_reco_blocked_none)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = com.phantom.tube.core.theme.GlassSheetBgTop,
+        title = {
+            Text(
+                text = stringResource(R.string.settings_reco_blocked),
+                color = com.phantom.tube.core.theme.TextPrimary
+            )
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (channels.isEmpty() && topics.isEmpty()) {
+                    Text(text = emptyText, color = com.phantom.tube.core.theme.TextSecondary)
+                }
+                if (channels.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_reco_blocked_channels),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = com.phantom.tube.core.theme.TextSecondary,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    channels.forEach { entry ->
+                        val parts = entry.split("|", limit = 2)
+                        val label = parts.getOrNull(1)?.ifBlank { parts[0] } ?: parts[0]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onRemoveChannel(entry) }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                color = com.phantom.tube.core.theme.TextPrimary,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.settings_reco_remove),
+                                color = com.phantom.tube.core.theme.YouTubeRed,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+                if (topics.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.settings_reco_blocked_topics),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = com.phantom.tube.core.theme.TextSecondary,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    topics.forEach { topic ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onRemoveTopic(topic) }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = topic.replaceFirstChar { it.uppercase() },
+                                color = com.phantom.tube.core.theme.TextPrimary,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.settings_reco_remove),
+                                color = com.phantom.tube.core.theme.YouTubeRed,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.reco_close),
+                    color = com.phantom.tube.core.theme.TextPrimary
+                )
+            }
+        }
+    )
 }

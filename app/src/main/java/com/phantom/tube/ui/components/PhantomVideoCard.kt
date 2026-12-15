@@ -35,7 +35,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +93,7 @@ fun PhantomVideoCard(
     val repository = remember(context) {
         (context.applicationContext as? PhantomApp)?.repository
     }
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = modifier
@@ -379,6 +382,72 @@ fun PhantomVideoCard(
                             } else {
                                 showDownloadSheet = true
                             }
+                        }
+                    )
+
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.reco_menu_not_interested),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = PhantomIcons.VisibilityOff,
+                                contentDescription = stringResource(R.string.reco_menu_not_interested),
+                                tint = TextPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            scope.launch { repository?.notInterested(video) }
+                        }
+                    )
+
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.reco_menu_dont_recommend_channel),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = PhantomIcons.Shield,
+                                contentDescription = stringResource(R.string.reco_menu_dont_recommend_channel),
+                                tint = TextPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            scope.launch { repository?.dontRecommendChannel(video) }
+                        }
+                    )
+
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.reco_menu_show_less),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = PhantomIcons.Explore,
+                                contentDescription = stringResource(R.string.reco_menu_show_less),
+                                tint = TextPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            scope.launch { repository?.showLessLikeThis(video) }
                         }
                     )
 

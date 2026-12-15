@@ -129,6 +129,17 @@ class PhantomDatabase private constructor(context: Context) :
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS index_downloads_downloadedAt ON downloads(downloadedAt)")
+
+        // v7: on-device recommendation taste profile.
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS topic_weights (
+                `key` TEXT NOT NULL PRIMARY KEY,
+                score REAL NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
     }
 
     private fun ensureColumnExists(
@@ -460,15 +471,65 @@ class PhantomDatabase private constructor(context: Context) :
         }
     }
 
+    private val recoDaoInstance = object : RecoDao {
+        override suspend fun get(key: String): TopicWeight? = withContext(Dispatchers.IO) {
+            readableDatabase.rawQuery(
+                "SELECT `key`, score, updatedAt FROM topic_weights WHERE `key` = ? LIMIT 1",
+                arrayOf(key)
+            ).use { c ->
+                if (c.moveToFirst()) {
+                    TopicWeight(key = c.getString(0), score = c.getFloat(1), updatedAt = c.getLong(2))
+                } else null
+            }
+        }
+
+        override suspend fun put(weight: TopicWeight) {
+            withContext(Dispatchers.IO) {
+                val cv = ContentValues().apply {
+                    put("key", weight.key)
+                    put("score", weight.score)
+                    put("updatedAt", weight.updatedAt)
+                }
+                writableDatabase.insertWithOnConflict("topic_weights", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+        }
+
+        override suspend fun all(): List<TopicWeight> = withContext(Dispatchers.IO) {
+            val list = ArrayList<TopicWeight>()
+            readableDatabase.rawQuery(
+                "SELECT `key`, score, updatedAt FROM topic_weights ORDER BY score DESC",
+                null
+            ).use { c ->
+                while (c.moveToNext()) {
+                    list.add(TopicWeight(key = c.getString(0), score = c.getFloat(1), updatedAt = c.getLong(2)))
+                }
+            }
+            list
+        }
+
+        override suspend fun delete(key: String) {
+            withContext(Dispatchers.IO) {
+                writableDatabase.delete("topic_weights", "`key` = ?", arrayOf(key))
+            }
+        }
+
+        override suspend fun clearAll() {
+            withContext(Dispatchers.IO) {
+                writableDatabase.delete("topic_weights", null, null)
+            }
+        }
+    }
+
     fun watchHistoryDao(): WatchHistoryDao = watchHistoryDaoInstance
     fun favoriteDao(): FavoriteDao = favoriteDaoInstance
     fun searchHistoryDao(): SearchHistoryDao = searchHistoryDaoInstance
     fun subscriptionDao(): SubscriptionDao = subscriptionDaoInstance
     fun downloadDao(): DownloadDao = downloadDaoInstance
+    fun recoDao(): RecoDao = recoDaoInstance
 
     companion object {
         private const val DATABASE_NAME = "phantom_database"
-        private const val DATABASE_VERSION = 6
+        private const val DATABASE_VERSION = 7
 
         @Volatile
         private var INSTANCE: PhantomDatabase? = null
