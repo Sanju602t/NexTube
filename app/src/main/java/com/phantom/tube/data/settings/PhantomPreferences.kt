@@ -96,6 +96,37 @@ class PhantomPreferences(context: Context) {
         prefs.edit().putString(KEY_MINIPLAYER_STYLE, style).apply()
     }
 
+    // ---- Shorts ----
+
+    private val _shortsPlaybackSpeed = MutableStateFlow(prefs.getFloat(KEY_SHORTS_SPEED, 1f))
+    val shortsPlaybackSpeed: StateFlow<Float> = _shortsPlaybackSpeed.asStateFlow()
+
+    fun setShortsPlaybackSpeed(speed: Float) {
+        _shortsPlaybackSpeed.value = speed
+        prefs.edit().putFloat(KEY_SHORTS_SPEED, speed).apply()
+    }
+
+    private val _shortsQuality = MutableStateFlow(prefs.getString(KEY_SHORTS_QUALITY, "auto") ?: "auto")
+    val shortsQuality: StateFlow<String> = _shortsQuality.asStateFlow()
+
+    fun setShortsQuality(quality: String) {
+        _shortsQuality.value = quality
+        prefs.edit().putString(KEY_SHORTS_QUALITY, quality).apply()
+    }
+
+    private val _shortsPreloadCount = MutableStateFlow(
+        prefs.getInt(KEY_SHORTS_PRELOAD_COUNT, SHORTS_DEFAULT_PRELOAD).let {
+            if (it in SHORTS_PRELOAD_OPTIONS) it else SHORTS_DEFAULT_PRELOAD
+        }
+    )
+    val shortsPreloadCount: StateFlow<Int> = _shortsPreloadCount.asStateFlow()
+
+    fun setShortsPreloadCount(count: Int) {
+        val value = if (count in SHORTS_PRELOAD_OPTIONS) count else SHORTS_DEFAULT_PRELOAD
+        _shortsPreloadCount.value = value
+        prefs.edit().putInt(KEY_SHORTS_PRELOAD_COUNT, value).apply()
+    }
+
     // ==========================================
     // 2. SPONSORBLOCK (ANTI-IKLAN & SEGMEN)
     // ==========================================
@@ -385,6 +416,13 @@ class PhantomPreferences(context: Context) {
         private const val KEY_BG_PLAYBACK = "pref_bg_playback"
         private const val KEY_AUTO_PIP = "pref_auto_pip"
         private const val KEY_MINIPLAYER_STYLE = "pref_miniplayer_style"
+        private const val KEY_SHORTS_SPEED = "pref_shorts_speed"
+        private const val KEY_SHORTS_QUALITY = "pref_shorts_quality"
+        private const val KEY_SHORTS_PRELOAD_COUNT = "pref_shorts_preload_count"
+
+        val SHORTS_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+        val SHORTS_PRELOAD_OPTIONS = listOf(0, 2, 3, 4, 5)
+        const val SHORTS_DEFAULT_PRELOAD = 4
 
         const val MINIPLAYER_STYLE_BAR = "bar"
         const val MINIPLAYER_STYLE_FLOATING = "floating"

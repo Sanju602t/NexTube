@@ -108,6 +108,10 @@ fun SettingsScreen(
 
     val pauseWatchHistory by preferences.pauseWatchHistory.collectAsState()
 
+    val shortsPlaybackSpeed by preferences.shortsPlaybackSpeed.collectAsState()
+    val shortsQuality by preferences.shortsQuality.collectAsState()
+    val shortsPreloadCount by preferences.shortsPreloadCount.collectAsState()
+
     val recoPersonalized by preferences.recoPersonalized.collectAsState()
     val recoDiversity by preferences.recoDiversity.collectAsState()
     val recoHalfLife by preferences.recoHalfLifeDays.collectAsState()
@@ -140,6 +144,9 @@ fun SettingsScreen(
     var showTasteMemoryDialog by remember { mutableStateOf(false) }
     var showTasteScreen by remember { mutableStateOf(false) }
     var showBlockedDialog by remember { mutableStateOf(false) }
+    var showShortsSpeedDialog by remember { mutableStateOf(false) }
+    var showShortsQualityDialog by remember { mutableStateOf(false) }
+    var showShortsPreloadDialog by remember { mutableStateOf(false) }
 
     BackHandler {
         if (showTasteScreen) showTasteScreen = false else onBackClick()
@@ -183,33 +190,173 @@ fun SettingsScreen(
             contentPadding = PaddingValues(top = 4.dp, bottom = navBarPadding + 32.dp)
         ) {
             item {
-                SettingsSectionHeader(stringResource(R.string.settings_section_general))
+                SettingsSectionHeader(stringResource(R.string.settings_section_recommendations))
+                SettingsGroupCard {
+                    SettingsToggleRow(
+                        icon = PhantomIcons.AutoAwesome,
+                        title = stringResource(R.string.settings_reco_personalized),
+                        subtitle = stringResource(R.string.settings_reco_personalized_desc),
+                        checked = recoPersonalized,
+                        onCheckedChange = { preferences.setRecoPersonalized(it) }
+                    )
+                    SettingsDivider()
+                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Icon(
+                                imageVector = PhantomIcons.Explore,
+                                contentDescription = null,
+                                tint = if (recoPersonalized) com.phantom.tube.core.theme.TextPrimary else com.phantom.tube.core.theme.TextMuted,
+                                modifier = Modifier.padding(end = 14.dp).width(21.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.settings_reco_diversity),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                                    color = com.phantom.tube.core.theme.TextPrimary
+                                )
+                                Text(
+                                    text = when {
+                                        recoDiversity < 0.34f -> stringResource(R.string.settings_reco_diversity_focused)
+                                        recoDiversity > 0.66f -> stringResource(R.string.settings_reco_diversity_explorative)
+                                        else -> stringResource(R.string.settings_reco_diversity_balanced)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    color = com.phantom.tube.core.theme.TextSecondary
+                                )
+                            }
+                        }
+                        Slider(
+                            value = recoDiversity,
+                            onValueChange = { preferences.setRecoDiversity(it) },
+                            enabled = recoPersonalized,
+                            valueRange = 0f..1f,
+                            steps = 3,
+                            colors = SliderDefaults.colors(
+                                thumbColor = com.phantom.tube.core.theme.TextPrimary,
+                                activeTrackColor = com.phantom.tube.core.theme.YouTubeRed,
+                                inactiveTrackColor = com.phantom.tube.core.theme.GlassSurface
+                            )
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_reco_diversity_focused),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = com.phantom.tube.core.theme.TextMuted
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_reco_diversity_explorative),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = com.phantom.tube.core.theme.TextMuted
+                            )
+                        }
+                    }
+                    SettingsDivider()
+                    SettingsValueRow(
+                        icon = PhantomIcons.History,
+                        title = stringResource(R.string.settings_reco_taste_memory),
+                        valueText = stringResource(R.string.settings_reco_days, recoHalfLife),
+                        onClick = { showTasteMemoryDialog = true }
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = PhantomIcons.Bedtime,
+                        title = stringResource(R.string.settings_reco_context),
+                        subtitle = stringResource(R.string.settings_reco_context_desc),
+                        checked = recoContext,
+                        enabled = recoPersonalized,
+                        onCheckedChange = { preferences.setRecoContextAware(it) }
+                    )
+                }
+            }
+
+            item {
+                SettingsSectionHeader(stringResource(R.string.settings_reco_section_learning))
+                SettingsGroupCard {
+                    SettingsToggleRow(
+                        icon = PhantomIcons.History,
+                        title = stringResource(R.string.settings_reco_learn_watch),
+                        checked = recoLearnWatch,
+                        enabled = recoPersonalized && !recoPaused,
+                        onCheckedChange = { preferences.setRecoLearnWatch(it) }
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = PhantomIcons.SearchOff,
+                        title = stringResource(R.string.settings_reco_learn_search),
+                        checked = recoLearnSearch,
+                        enabled = recoPersonalized && !recoPaused,
+                        onCheckedChange = { preferences.setRecoLearnSearch(it) }
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = PhantomIcons.AutoAwesome,
+                        title = stringResource(R.string.settings_reco_learn_likes),
+                        checked = recoLearnLikes,
+                        enabled = recoPersonalized && !recoPaused,
+                        onCheckedChange = { preferences.setRecoLearnLikes(it) }
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = PhantomIcons.VisibilityOff,
+                        title = stringResource(R.string.settings_reco_pause_learning),
+                        subtitle = stringResource(R.string.settings_reco_pause_learning_desc),
+                        checked = recoPaused,
+                        enabled = recoPersonalized,
+                        onCheckedChange = { preferences.setRecoPauseLearning(it) }
+                    )
+                    SettingsDivider()
+                    SettingsValueRow(
+                        icon = PhantomIcons.Shield,
+                        title = stringResource(R.string.settings_reco_blocked),
+                        subtitle = stringResource(R.string.settings_reco_blocked_desc),
+                        valueText = if (recoBlockedChannels.isEmpty() && recoBlockedTopics.isEmpty()) "" else "${recoBlockedChannels.size + recoBlockedTopics.size}",
+                        onClick = { showBlockedDialog = true }
+                    )
+                    SettingsDivider()
+                    SettingsValueRow(
+                        icon = PhantomIcons.GraphicEq,
+                        title = stringResource(R.string.settings_reco_your_taste),
+                        subtitle = stringResource(R.string.settings_reco_your_taste_desc),
+                        valueText = "",
+                        onClick = { showTasteScreen = true }
+                    )
+                }
+            }
+
+            item {
+                SettingsSectionHeader(stringResource(R.string.settings_section_shorts))
                 SettingsGroupCard {
                     SettingsValueRow(
-                        icon = PhantomIcons.Bedtime,
-                        title = stringResource(R.string.settings_theme),
-                        valueText = when (themeMode) {
-                            com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_DARK ->
-                                stringResource(R.string.settings_theme_dark)
-                            com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_DAY ->
-                                stringResource(R.string.settings_theme_day)
-                            else -> stringResource(R.string.settings_theme_youtube)
+                        icon = PhantomIcons.Speed,
+                        title = stringResource(R.string.settings_shorts_speed),
+                        valueText = if (shortsPlaybackSpeed == 1.0f) {
+                            stringResource(R.string.settings_speed_normal)
+                        } else {
+                            "${shortsPlaybackSpeed}x"
                         },
-                        onClick = { showThemeDialog = true }
+                        onClick = { showShortsSpeedDialog = true }
                     )
                     SettingsDivider()
                     SettingsValueRow(
-                        icon = PhantomIcons.Language,
-                        title = stringResource(R.string.settings_app_language),
-                        valueText = currentLanguageLabel,
-                        onClick = { showLanguageDialog = true }
+                        icon = PhantomIcons.Hd,
+                        title = stringResource(R.string.settings_shorts_quality),
+                        valueText = qualityOptions.firstOrNull { it.first == shortsQuality }?.second
+                            ?: shortsQuality.uppercase(),
+                        onClick = { showShortsQualityDialog = true }
                     )
                     SettingsDivider()
                     SettingsValueRow(
-                        icon = PhantomIcons.Public,
-                        title = stringResource(R.string.settings_content_region),
-                        valueText = currentRegionLabel,
-                        onClick = { showRegionDialog = true }
+                        icon = PhantomIcons.AutoAwesome,
+                        title = stringResource(R.string.settings_shorts_preload),
+                        subtitle = stringResource(R.string.settings_shorts_preload_desc),
+                        valueText = stringResource(R.string.settings_shorts_preload_count, shortsPreloadCount),
+                        onClick = { showShortsPreloadDialog = true }
                     )
                 }
             }
@@ -385,141 +532,33 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSectionHeader(stringResource(R.string.settings_section_recommendations))
+                SettingsSectionHeader(stringResource(R.string.settings_section_general))
                 SettingsGroupCard {
-                    SettingsToggleRow(
-                        icon = PhantomIcons.AutoAwesome,
-                        title = stringResource(R.string.settings_reco_personalized),
-                        subtitle = stringResource(R.string.settings_reco_personalized_desc),
-                        checked = recoPersonalized,
-                        onCheckedChange = { preferences.setRecoPersonalized(it) }
-                    )
-                    SettingsDivider()
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            androidx.compose.material3.Icon(
-                                imageVector = PhantomIcons.Explore,
-                                contentDescription = null,
-                                tint = if (recoPersonalized) com.phantom.tube.core.theme.TextPrimary else com.phantom.tube.core.theme.TextMuted,
-                                modifier = Modifier.padding(end = 14.dp).width(21.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.settings_reco_diversity),
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
-                                    color = com.phantom.tube.core.theme.TextPrimary
-                                )
-                                Text(
-                                    text = when {
-                                        recoDiversity < 0.34f -> stringResource(R.string.settings_reco_diversity_focused)
-                                        recoDiversity > 0.66f -> stringResource(R.string.settings_reco_diversity_explorative)
-                                        else -> stringResource(R.string.settings_reco_diversity_balanced)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                    color = com.phantom.tube.core.theme.TextSecondary
-                                )
-                            }
-                        }
-                        Slider(
-                            value = recoDiversity,
-                            onValueChange = { preferences.setRecoDiversity(it) },
-                            enabled = recoPersonalized,
-                            valueRange = 0f..1f,
-                            steps = 3,
-                            colors = SliderDefaults.colors(
-                                thumbColor = com.phantom.tube.core.theme.TextPrimary,
-                                activeTrackColor = com.phantom.tube.core.theme.YouTubeRed,
-                                inactiveTrackColor = com.phantom.tube.core.theme.GlassSurface
-                            )
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_reco_diversity_focused),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = com.phantom.tube.core.theme.TextMuted
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_reco_diversity_explorative),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = com.phantom.tube.core.theme.TextMuted
-                            )
-                        }
-                    }
-                    SettingsDivider()
                     SettingsValueRow(
-                        icon = PhantomIcons.History,
-                        title = stringResource(R.string.settings_reco_taste_memory),
-                        valueText = stringResource(R.string.settings_reco_days, recoHalfLife),
-                        onClick = { showTasteMemoryDialog = true }
-                    )
-                    SettingsDivider()
-                    SettingsToggleRow(
                         icon = PhantomIcons.Bedtime,
-                        title = stringResource(R.string.settings_reco_context),
-                        subtitle = stringResource(R.string.settings_reco_context_desc),
-                        checked = recoContext,
-                        enabled = recoPersonalized,
-                        onCheckedChange = { preferences.setRecoContextAware(it) }
-                    )
-                }
-            }
-
-            item {
-                SettingsSectionHeader(stringResource(R.string.settings_reco_section_learning))
-                SettingsGroupCard {
-                    SettingsToggleRow(
-                        icon = PhantomIcons.History,
-                        title = stringResource(R.string.settings_reco_learn_watch),
-                        checked = recoLearnWatch,
-                        enabled = recoPersonalized && !recoPaused,
-                        onCheckedChange = { preferences.setRecoLearnWatch(it) }
-                    )
-                    SettingsDivider()
-                    SettingsToggleRow(
-                        icon = PhantomIcons.SearchOff,
-                        title = stringResource(R.string.settings_reco_learn_search),
-                        checked = recoLearnSearch,
-                        enabled = recoPersonalized && !recoPaused,
-                        onCheckedChange = { preferences.setRecoLearnSearch(it) }
-                    )
-                    SettingsDivider()
-                    SettingsToggleRow(
-                        icon = PhantomIcons.AutoAwesome,
-                        title = stringResource(R.string.settings_reco_learn_likes),
-                        checked = recoLearnLikes,
-                        enabled = recoPersonalized && !recoPaused,
-                        onCheckedChange = { preferences.setRecoLearnLikes(it) }
-                    )
-                    SettingsDivider()
-                    SettingsToggleRow(
-                        icon = PhantomIcons.VisibilityOff,
-                        title = stringResource(R.string.settings_reco_pause_learning),
-                        subtitle = stringResource(R.string.settings_reco_pause_learning_desc),
-                        checked = recoPaused,
-                        enabled = recoPersonalized,
-                        onCheckedChange = { preferences.setRecoPauseLearning(it) }
+                        title = stringResource(R.string.settings_theme),
+                        valueText = when (themeMode) {
+                            com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_DARK ->
+                                stringResource(R.string.settings_theme_dark)
+                            com.phantom.tube.data.settings.PhantomPreferences.THEME_MODE_DAY ->
+                                stringResource(R.string.settings_theme_day)
+                            else -> stringResource(R.string.settings_theme_youtube)
+                        },
+                        onClick = { showThemeDialog = true }
                     )
                     SettingsDivider()
                     SettingsValueRow(
-                        icon = PhantomIcons.Shield,
-                        title = stringResource(R.string.settings_reco_blocked),
-                        subtitle = stringResource(R.string.settings_reco_blocked_desc),
-                        valueText = if (recoBlockedChannels.isEmpty() && recoBlockedTopics.isEmpty()) "" else "${recoBlockedChannels.size + recoBlockedTopics.size}",
-                        onClick = { showBlockedDialog = true }
+                        icon = PhantomIcons.Language,
+                        title = stringResource(R.string.settings_app_language),
+                        valueText = currentLanguageLabel,
+                        onClick = { showLanguageDialog = true }
                     )
                     SettingsDivider()
                     SettingsValueRow(
-                        icon = PhantomIcons.GraphicEq,
-                        title = stringResource(R.string.settings_reco_your_taste),
-                        subtitle = stringResource(R.string.settings_reco_your_taste_desc),
-                        valueText = "",
-                        onClick = { showTasteScreen = true }
+                        icon = PhantomIcons.Public,
+                        title = stringResource(R.string.settings_content_region),
+                        valueText = currentRegionLabel,
+                        onClick = { showRegionDialog = true }
                     )
                 }
             }
@@ -557,6 +596,7 @@ fun SettingsScreen(
                     )
                 }
             }
+
         }
     }
 
@@ -689,6 +729,40 @@ fun SettingsScreen(
             selectedValue = miniPlayerStyle,
             onSelect = { preferences.setMiniPlayerStyle(it) },
             onDismiss = { showMiniPlayerStyleDialog = false }
+        )
+    }
+
+    if (showShortsSpeedDialog) {
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.settings_shorts_speed),
+            options = PhantomPreferences.SHORTS_SPEEDS.map { speed ->
+                speed to if (speed == 1f) context.getString(R.string.settings_speed_normal) else "${speed}x"
+            },
+            selectedValue = shortsPlaybackSpeed,
+            onSelect = { preferences.setShortsPlaybackSpeed(it) },
+            onDismiss = { showShortsSpeedDialog = false }
+        )
+    }
+
+    if (showShortsQualityDialog) {
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.settings_shorts_quality),
+            options = qualityOptions,
+            selectedValue = shortsQuality,
+            onSelect = { preferences.setShortsQuality(it) },
+            onDismiss = { showShortsQualityDialog = false }
+        )
+    }
+
+    if (showShortsPreloadDialog) {
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.settings_shorts_preload),
+            options = PhantomPreferences.SHORTS_PRELOAD_OPTIONS.map { count ->
+                count to context.getString(R.string.settings_shorts_preload_count, count)
+            },
+            selectedValue = shortsPreloadCount,
+            onSelect = { preferences.setShortsPreloadCount(it) },
+            onDismiss = { showShortsPreloadDialog = false }
         )
     }
 

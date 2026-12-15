@@ -486,4 +486,10 @@
     <string name="reco_menu_dont_recommend_channel">No recomendar este canal</string>
     <string name="reco_menu_show_less">Mostrar menos como esto</string>
     <string name="reco_close">Cerrar</string>
+    <string name="settings_section_shorts">Shorts</string>
+    <string name="settings_shorts_speed">Velocidad de reproducción de Shorts</string>
+    <string name="settings_shorts_quality">Calidad de Shorts</string>
+    <string name="settings_shorts_preload">Precargar videos siguientes</string>
+    <string name="settings_shorts_preload_desc">Carga los siguientes shorts antes de deslizar</string>
+    <string name="settings_shorts_preload_count">%1$d videos</string>
 </resources>

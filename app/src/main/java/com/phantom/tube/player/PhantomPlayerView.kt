@@ -177,6 +177,18 @@ class PhantomPlayerController(context: Context) {
         }
     }
 
+    fun playDirectStream(url: String, videoId: String, startSeconds: Float = 0f) {
+        setIdleSuspended(false)
+        setBackgroundPriorityProtected(true)
+        dirty = true
+        evaluateJs("if (window.playDirectStream) window.playDirectStream('${escapeJsArg(url)}','${escapeJsArg(videoId)}',$startSeconds);")
+    }
+
+    fun preloadShorts(videoIds: List<String>, keepPrevious: Int = 2) {
+        val json = org.json.JSONArray(videoIds).toString()
+        evaluateJs("if (window.preloadShorts) window.preloadShorts($json, $keepPrevious);")
+    }
+
     fun setBackgroundMode(backgrounded: Boolean, keepSponsorTick: Boolean) {
         PhantomRenderEngine.isBackgroundMode = backgrounded
         evaluateJs("if (window.setBackgroundMode) window.setBackgroundMode($backgrounded, $keepSponsorTick);")

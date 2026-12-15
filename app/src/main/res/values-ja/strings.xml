@@ -486,4 +486,10 @@
     <string name="reco_menu_dont_recommend_channel">このチャンネルをおすすめしない</string>
     <string name="reco_menu_show_less">このような動画を減らす</string>
     <string name="reco_close">閉じる</string>
+    <string name="settings_section_shorts">ショート</string>
+    <string name="settings_shorts_speed">ショートの再生速度</string>
+    <string name="settings_shorts_quality">ショートの画質</string>
+    <string name="settings_shorts_preload">次の動画を先読み</string>
+    <string name="settings_shorts_preload_desc">スワイプする前に次のショートを読み込みます</string>
+    <string name="settings_shorts_preload_count">%1$d 本</string>
 </resources>

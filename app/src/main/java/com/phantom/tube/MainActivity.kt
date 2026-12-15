@@ -715,7 +715,7 @@ class MainActivity : ComponentActivity() {
                             // played audio behind the still-visible channel screen.
                             modifier = Modifier
                                 .fillMaxSize()
-                                .zIndex(if (isPlayerMinimized) 1f else 6f)
+                                .zIndex(if (isPlayerMinimized) 7f else 6f)
                         )
                     }
 

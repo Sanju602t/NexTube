@@ -529,4 +529,10 @@
     <string name="reco_menu_dont_recommend_channel">Don\'t recommend this channel</string>
     <string name="reco_menu_show_less">Show less like this</string>
     <string name="reco_close">Close</string>
+    <string name="settings_section_shorts">Shorts</string>
+    <string name="settings_shorts_speed">Shorts playback speed</string>
+    <string name="settings_shorts_quality">Shorts quality</string>
+    <string name="settings_shorts_preload">Preload next videos</string>
+    <string name="settings_shorts_preload_desc">Load the next shorts before you swipe</string>
+    <string name="settings_shorts_preload_count">%1$d videos</string>
 </resources>

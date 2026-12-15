@@ -486,4 +486,10 @@
     <string name="reco_menu_dont_recommend_channel">Не рекомендовать этот канал</string>
     <string name="reco_menu_show_less">Показывать меньше такого</string>
     <string name="reco_close">Закрыть</string>
+    <string name="settings_section_shorts">Shorts</string>
+    <string name="settings_shorts_speed">Скорость воспроизведения Shorts</string>
+    <string name="settings_shorts_quality">Качество Shorts</string>
+    <string name="settings_shorts_preload">Предзагрузка следующих видео</string>
+    <string name="settings_shorts_preload_desc">Загружает следующие Shorts до свайпа</string>
+    <string name="settings_shorts_preload_count">%1$d видео</string>
 </resources>

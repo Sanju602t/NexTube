@@ -1136,6 +1136,7 @@ private fun PlayerLifecycleEffects(
 
     LaunchedEffect(video.id, video.playlistId, video.isPlaylist) {
         OfflineAudioPlayerManager.stop(context)
+        session.resetDirectFallback()
         if (video.channelAvatarUrl.isNotBlank()) {
             session.activeAvatarUrl = video.channelAvatarUrl
         }

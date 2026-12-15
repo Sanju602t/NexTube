@@ -908,6 +908,17 @@ class PhantomRepository(
         recoEngine?.importJson(json)
     }
 
+    /** Direct progressive stream for videos whose embed player is restricted (101/150). */
+    suspend fun resolveDirectStream(videoId: String): com.phantom.tube.data.innertube.DirectStream? {
+        return try {
+            innerTubeClient.fetchDirectStream(videoId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     // Subscriptions
     @Volatile
     private var subscriptionFeedCacheKey: String = ""

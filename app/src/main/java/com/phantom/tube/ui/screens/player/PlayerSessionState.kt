@@ -135,6 +135,34 @@ class PlayerSessionState(
     private var recoTrackedVideoId: String = ""
     private var recoTrackedMaxSec: Float = 0f
 
+    // Direct-stream fallback for videos that block iframe embedding (errors 101/150).
+    private var directFallbackVideoId: String? = null
+    private var directFallbackErrorText: String = ""
+    private var directFallbackJob: Job? = null
+    var isDirectFallbackActive by mutableStateOf(false)
+
+    fun resetDirectFallback() {
+        directFallbackJob?.cancel()
+        directFallbackJob = null
+        directFallbackVideoId = null
+        isDirectFallbackActive = false
+        directFallbackErrorText = ""
+    }
+
+    private fun showPlayerError(message: String) {
+        isDirectFallbackActive = false
+        isPlaybackStalled = false
+        isResumePending = false
+        controller.setBackgroundPriorityProtected(false)
+        playerState = playerState.copy(isPlaying = false, isBuffering = false, errorCode = message)
+        mediaService?.updatePlaybackState(
+            playing = false,
+            currentPositionMs = (currentPositionSec * 1000).toLong(),
+            forceNotify = false,
+            isBuffering = false
+        )
+    }
+
     var mediaService by mutableStateOf<PhantomMediaService?>(null)
 
     var isOfflineWaiting by mutableStateOf(false)
@@ -790,6 +818,7 @@ class PlayerSessionState(
         },
         onErrorCallback = { errorCode ->
             runOnMain {
+                val vid = currentVideo
                 val msg = when (errorCode) {
                     100 -> context.getString(R.string.player_err_not_available)
                     101, 150 -> context.getString(R.string.player_err_restricted)
@@ -798,16 +827,37 @@ class PlayerSessionState(
                     5 -> context.getString(R.string.player_error_load)
                     else -> "${context.getString(R.string.player_error_load)} ($errorCode)"
                 }
-                isPlaybackStalled = false
-                isResumePending = false
-                controller.setBackgroundPriorityProtected(false)
-                playerState = playerState.copy(isPlaying = false, isBuffering = false, errorCode = msg)
-                mediaService?.updatePlaybackState(
-                    playing = false,
-                    currentPositionMs = (currentPositionSec * 1000).toLong(),
-                    forceNotify = false,
-                    isBuffering = false
-                )
+                // Some videos disable iframe embedding (101/150). Play the direct stream once.
+                val isEmbedRestricted = errorCode == 101 || errorCode == 150
+                if (isEmbedRestricted && directFallbackVideoId != vid.id) {
+                    directFallbackVideoId = vid.id
+                    directFallbackErrorText = msg
+                    isDirectFallbackActive = true
+                    isPlaybackStalled = false
+                    isResumePending = false
+                    playerState = playerState.copy(isPlaying = false, isBuffering = true, errorCode = null)
+                    directFallbackJob?.cancel()
+                    directFallbackJob = scope.launch {
+                        val stream = repository.resolveDirectStream(vid.id)
+                        runOnMain {
+                            if (currentVideo.id == vid.id) {
+                                if (stream != null) {
+                                    controller.playDirectStream(stream.url, vid.id, currentPositionSec)
+                                    mediaService?.updatePlaybackState(
+                                        playing = false,
+                                        currentPositionMs = (currentPositionSec * 1000).toLong(),
+                                        forceNotify = false,
+                                        isBuffering = true
+                                    )
+                                } else {
+                                    showPlayerError(directFallbackErrorText)
+                                }
+                            }
+                        }
+                    }
+                    return@runOnMain
+                }
+                showPlayerError(msg)
             }
         },
         onQualityChangeCallback = { currentQuality, availableQualities ->

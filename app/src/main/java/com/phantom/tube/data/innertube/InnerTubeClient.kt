@@ -388,6 +388,32 @@ class InnerTubeClient(
         }
     }
 
+    suspend fun fetchDirectStream(videoId: String): DirectStream? = withContext(Dispatchers.IO) {
+        if (videoId.isBlank()) return@withContext null
+        val region = regionCodeProvider?.invoke() ?: "GLOBAL"
+        val lang = languageCodeProvider?.invoke() ?: "en"
+        val gl = when (region.uppercase()) {
+            "GLOBAL" -> "US"
+            "US" -> "US"
+            "JP" -> "JP"
+            "KR" -> "KR"
+            "GB" -> "GB"
+            "ID" -> "ID"
+            "ES" -> "ES"
+            "RU" -> "RU"
+            else -> region.uppercase()
+        }
+        val hl = when (lang.lowercase()) {
+            "en" -> "en"
+            "ja" -> "ja"
+            "es" -> "es"
+            "ru" -> "ru"
+            "id" -> "id"
+            else -> lang.lowercase()
+        }
+        return@withContext PlayerStreamResolver.resolve(videoId, hl, gl, httpClient)
+    }
+
     suspend fun fetchDetailedSuggestions(query: String): List<com.phantom.tube.data.model.SuggestionItem> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()

@@ -207,14 +207,22 @@ private fun ShortsPager(
 
     // One pooled player for the whole Shorts screen.
     val controller = remember { PhantomPlayerController(context) }
-    var currentQuality by remember { mutableStateOf("auto") }
-    var availableQualities by remember { mutableStateOf<List<String>>(emptyList()) }
-    var playbackSpeed by remember { mutableStateOf(1f) }
-    var showSettings by remember { mutableStateOf(false) }
+    val prefs = repository.preferences
+    val playbackSpeed by remember(prefs) {
+        prefs?.shortsPlaybackSpeed ?: kotlinx.coroutines.flow.MutableStateFlow(1f)
+    }.collectAsState()
+    val shortsQuality by remember(prefs) {
+        prefs?.shortsQuality ?: kotlinx.coroutines.flow.MutableStateFlow("auto")
+    }.collectAsState()
+    val preloadCount by remember(prefs) {
+        prefs?.shortsPreloadCount ?: kotlinx.coroutines.flow.MutableStateFlow(4)
+    }.collectAsState()
     var downloadTarget by remember { mutableStateOf<VideoItem?>(null) }
     var dislikedVideoId by remember { mutableStateOf<String?>(null) }
     var isLoadingMore by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
+    var repeatedOnceVideoId by remember { mutableStateOf<String?>(null) }
+    var fallbackAttemptedId by remember { mutableStateOf<String?>(null) }
     // Id of the reel that already sent its first frame. Until then the poster stays on top,
     // so a swipe never shows a black screen or the player loader.
     var firstFrameVideoId by remember { mutableStateOf<String?>(null) }
@@ -223,16 +231,40 @@ private fun ShortsPager(
     val imageLoader = remember(context) { PhantomImageLoader.get(context) }
     val bridge = remember {
         PhantomPlayerBridge(onReadyCallback = { controller.onReady() }).apply {
-            onQualityChangeCallback = { quality, qualities ->
-                mainHandler.post {
-                    if (quality.isNotBlank()) currentQuality = quality
-                    availableQualities = qualities
-                }
-            }
             onTimeUpdateCallback = { videoId, currentTime, _, _ ->
                 mainHandler.post {
                     if (currentTime > 0f && videoId == activeVideoId) {
                         firstFrameVideoId = videoId
+                    }
+                }
+            }
+            onStateChangeCallback = { state ->
+                mainHandler.post {
+                    if (state == 0) {
+                        val vid = activeVideoId
+                        // Shorts repeat one time automatically when the video ends.
+                        if (vid.isNotBlank() && repeatedOnceVideoId != vid) {
+                            repeatedOnceVideoId = vid
+                            controller.seekTo(0f)
+                            controller.play()
+                        }
+                    }
+                }
+            }
+            onErrorCallback = { errorCode ->
+                mainHandler.post {
+                    if (errorCode == 101 || errorCode == 150) {
+                        val vid = activeVideoId
+                        if (vid.isNotBlank() && fallbackAttemptedId != vid) {
+                            fallbackAttemptedId = vid
+                            scope.launch {
+                                val stream = repository.resolveDirectStream(vid)
+                                if (stream != null && activeVideoId == vid) {
+                                    controller.playDirectStream(stream.url, vid, 0f)
+                                    if (playbackSpeed != 1f) controller.setPlaybackRate(playbackSpeed)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -250,15 +282,34 @@ private fun ShortsPager(
     LaunchedEffect(currentVideo.id, isPlayerOpen) {
         activeVideoId = currentVideo.id
         firstFrameVideoId = null
+        repeatedOnceVideoId = null
+        fallbackAttemptedId = null
         if (isPlayerOpen) {
             controller.pause()
         } else {
             isPlaying = true
-            currentQuality = "auto"
-            availableQualities = emptyList()
             controller.loadVideo(currentVideo.id)
             if (playbackSpeed != 1f) controller.setPlaybackRate(playbackSpeed)
+            if (shortsQuality != "auto") controller.setPlaybackQuality(shortsQuality)
         }
+    }
+
+    LaunchedEffect(playbackSpeed) {
+        controller.setPlaybackRate(playbackSpeed)
+    }
+
+    LaunchedEffect(shortsQuality, currentVideo.id) {
+        if (shortsQuality != "auto") controller.setPlaybackQuality(shortsQuality)
+    }
+
+    // Preload the next reels (and keep a couple of previous players warm for a short time).
+    LaunchedEffect(currentPage, videos.size, preloadCount) {
+        val ids = buildList {
+            for (offset in 1..preloadCount) {
+                videos.getOrNull(currentPage + offset)?.id?.let { add(it) }
+            }
+        }
+        controller.preloadShorts(ids, keepPrevious = 2)
     }
 
     // Load the next feed page while 8 reels are still ahead, so the buffer never runs dry.
@@ -272,10 +323,12 @@ private fun ShortsPager(
         }
     }
 
-    // Warm the next shorts: thumbnails are ready before the swipe.
+    // Warm the next and previous shorts: thumbnails are ready before the swipe.
     LaunchedEffect(currentPage, videos.size) {
-        val end = minOf(videos.size, currentPage + 7)
-        for (index in (currentPage + 1) until end) {
+        val end = minOf(videos.size, currentPage + 6)
+        val nextIndices = (currentPage + 1) until end
+        val prevIndices = (currentPage - 2).coerceAtLeast(0) until currentPage
+        for (index in nextIndices + prevIndices) {
             val video = videos[index]
             val request = PhantomImageRequest.Builder(context)
                 .data(video.thumbnailUrl)
@@ -443,7 +496,7 @@ private fun ShortsPager(
             }
         }
 
-        // Top bar: title + playback settings on the top right.
+        // Top bar: title only. Shorts playback settings live in the main Settings screen.
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -458,25 +511,6 @@ private fun ShortsPager(
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
-            Spacer(modifier = Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.16f))
-                    .testTag("shorts_settings_button")
-                    .iosBounceClick(scaleDown = 0.9f) {
-                        showSettings = true
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = stringResource(R.string.settings_player_title),
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
 
         // Action rail: like / dislike / download / share.
@@ -550,23 +584,6 @@ private fun ShortsPager(
                 context.startActivity(Intent.createChooser(shareIntent, shareLabel))
             }
         }
-    }
-
-    if (showSettings) {
-        ShortsSettingsSheet(
-            currentSpeed = playbackSpeed,
-            currentQuality = currentQuality,
-            availableQualities = availableQualities,
-            onSpeedSelected = { speed ->
-                playbackSpeed = speed
-                controller.setPlaybackRate(speed)
-            },
-            onQualitySelected = { quality ->
-                currentQuality = quality
-                controller.setPlaybackQuality(quality)
-            },
-            onDismiss = { showSettings = false }
-        )
     }
 
     downloadTarget?.let { target ->

@@ -486,4 +486,10 @@
     <string name="reco_menu_dont_recommend_channel">Jangan rekomendasikan channel ini</string>
     <string name="reco_menu_show_less">Tampilkan lebih sedikit seperti ini</string>
     <string name="reco_close">Tutup</string>
+    <string name="settings_section_shorts">Shorts</string>
+    <string name="settings_shorts_speed">Kecepatan pemutaran Shorts</string>
+    <string name="settings_shorts_quality">Kualitas Shorts</string>
+    <string name="settings_shorts_preload">Pramuat video berikutnya</string>
+    <string name="settings_shorts_preload_desc">Muat short berikutnya sebelum digeser</string>
+    <string name="settings_shorts_preload_count">%1$d video</string>
 </resources>
