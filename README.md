@@ -1,235 +1,355 @@
-# NexTube — Official Repository
+🚀 NexTube
 
-**NexTube** is a fast, lightweight and privacy-focused YouTube video and music player for Android (`com.nextube.app`), built with 100% pure Kotlin and Jetpack Compose. It plays videos and songs without ads, without login and without Google Play Services.
+Your Videos. Your Music. Your Experience.
 
-- **Official GitHub Repository:** [https://github.com/Sanju602t/PhantomTube](https://github.com/Sanju602t/PhantomTube)
-- **Download Latest NexTube APK:** [GitHub Releases](https://github.com/Sanju602t/PhantomTube/releases)
-- **Android Package ID:** `com.nextube.app`
-- **Binary Footprint:** ~1.8 MB APK | Low RAM usage
-- **License:** MIT
+NexTube is a lightweight, privacy-focused and feature-rich YouTube client for Android, designed to deliver an exceptionally smooth video and music streaming experience without unnecessary overhead.
 
----
+Built with performance, efficiency and user experience in mind, NexTube combines fast streaming, intelligent recommendations, a dedicated music experience, a full-screen Shorts feed and powerful offline features in a compact Android application.
 
-## Overview — What is NexTube?
-
-**NexTube** is a complete YouTube front-end for Android phones and tablets. It gives you a clean, full-featured video and music experience in a small APK that runs smoothly on low-end and high-end devices.
-
-**NexTube** does not need a Google account, API key, MicroG or Google Play Services. It includes an ad-free video player, a dedicated Music tab with songs only, audio and video search, background playback, an audio-only mode, MP3/MP4 offline downloads with live progress, storyboard seek previews, SponsorBlock skipping and local library storage.
-
----
-
-## Feature Description (Short Description for GitHub)
-
-> **NexTube** is a lightweight, ad-free YouTube client for Android with a fast video player, songs-only Music tab, audio search, multi-language audio tracks, background playback, offline MP3/MP4 downloads with live percentage progress, SponsorBlock, Shorts and a private local library. Built with pure Kotlin and Jetpack Compose. No login and no Google Play Services needed.
-
----
-
-## Feature Highlights
-
-- **Ad-free video player** — clean 16:9 player with no dark shade over the picture, clear colours, quality selector (144p to 1080p), playback speed (0.25x to 2x), double-tap seek, zoom, captions and a lock button.
-- **Dedicated Music tab** — plays songs only. Movies, episodes, podcasts, live streams and long compilations are filtered out. Includes "For You" and genre chips such as Bollywood, Punjabi, Lo-fi, Romantic, Party, English and Devotional songs.
-- **Smart search** — search bar opens the keyboard automatically. Filter chips include All, Videos, Audio, Channels, Playlists, Upload Date and View Count. The Audio filter finds songs and music.
-- **Multi-language audio tracks** — shows real language names such as Hindi, English and Arabic for multi-audio videos, and lets you pick audio quality and language for downloads.
-- **Offline downloads with real progress** — download MP3/M4A audio or MP4 video (up to 1080p) and see the live percentage, progress bar and download speed status. Downloads also continue in the background with a notification.
-- **Offline player** — play downloaded songs and videos inside NexTube with queue, shuffle, repeat, equalizer and a floating mini player.
-- **Background audio and audio-only mode** — keep listening with the screen off or while using other apps, with lockscreen controls.
-- **Shorts and reels** — smooth vertical Shorts feed with instant preloading.
-- **SponsorBlock** — automatic or manual skipping of sponsor segments, intros, outros and more.
-- **Privacy first** — no login, no tracking, local watch history, subscriptions, favourites and saved downloads.
-- **Multi-language app** — English, Bahasa Indonesia, Spanish, Japanese and Russian.
-
----
-
-## Preview
+No Google Play Services. No mandatory login. No unnecessary complexity. Just streaming.
 
 <p align="center">
-  <img src="screenshots/Screenshot_20261024-164918.jpg" width="31%" alt="Home Feed">
-  <img src="screenshots/Screenshot_20261024-164921.jpg" width="31%" alt="Video Player">
-  <img src="screenshots/Screenshot_20261024-164928.jpg" width="31%" alt="Player Controls">
-</p>
+  <a href="https://github.com/Sanju602t/NexTube/releases">
+    <img src="https://img.shields.io/github/v/release/Sanju602t/NexTube?style=for-the-badge&color=blue" />
+  </a>
+  <a href="https://github.com/Sanju602t/NexTube">
+    <img src="https://img.shields.io/github/stars/Sanju602t/NexTube?style=for-the-badge" />
+  </a>
+  <a href="https://github.com/Sanju602t/NexTube/issues">
+    <img src="https://img.shields.io/github/issues/Sanju602t/NexTube?style=for-the-badge&color=orange" />
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Android-green?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Language-Kotlin-purple?style=for-the-badge" />
+</p>---
+
+✨ Why NexTube?
+
+NexTube isn't just another lightweight YouTube client.
+
+It is designed around three important principles:
+
+- Performance: Fast streaming startup, efficient memory management and smooth navigation.
+- Personalization: An independent NexTube Recommendation Engine designed to make content discovery more relevant.
+- Experience: A modern interface with dedicated experiences for videos, music and Shorts.
+
+Whether you're watching videos, discovering new music or scrolling through Shorts, NexTube aims to keep everything fast, simple and enjoyable.
+
+---
+
+⚡ 1. Advanced Video Streaming
+
+Enjoy a powerful streaming experience with performance-focused playback technology.
+
+- Streaming quality support up to 4K Ultra HD, where available.
+- Fast video playback startup.
+- Automatic best audio quality selection.
+- Manual video quality selection.
+- Adaptive playback options.
+- Playback speed controls (0.25x–2x).
+- Double-tap seeking.
+- Fullscreen and zoom controls.
+- Video captions and subtitles.
+- Picture-in-Picture (PiP).
+- Background playback.
+- Storyboard thumbnail previews.
+- Related videos and Up Next recommendations.
+- Floating mini-player.
+
+Built with one primary goal: Get your video playing as quickly as possible.
+
+🧠 2. NexTube Recommendation Engine
+
+Meet the independent recommendation experience built into NexTube.
+
+- Personalized content discovery.
+- Dedicated recommendation experience.
+- Smarter content organization.
+- Interest-based discovery.
+- Music and video content separation.
+
+The goal is to make discovering interesting content easier without depending on a traditional Google account-based experience.
+
+🎬 3. Dedicated Shorts Feed
+
+Enjoy short-form content through a dedicated, full-screen vertical scrolling experience.
+
+- Dedicated Shorts feed.
+- YouTube-style vertical swipe navigation.
+- Smooth content transitions.
+- Shorts preloading for faster viewing.
+- Independent Shorts quality settings.
+- Full-screen viewing experience.
+- Easy navigation between Shorts.
+
+🎵 4. Dedicated Music Section
+
+A complete music-focused experience inside NexTube.
+
+- Dedicated Music tab.
+- Songs-only content feed.
+- For You music discovery.
+- Bollywood music.
+- Punjabi music.
+- English music.
+- Romantic songs.
+- Lo-fi music.
+- Party music.
+- Devotional music.
+- Audio-specific search.
+- Background music playback.
+- Audio-only listening mode.
+- Built-in music equalizer.
+- Queue management.
+- Shuffle and repeat controls.
+
+Discover and enjoy your favourite music in a dedicated listening environment.
+
+📥 5. Powerful Built-in Downloader
+
+Save your favourite videos and music for offline playback.
+
+Audio Downloads
+
+- MP3/M4A formats.
+- Multiple audio quality options.
+- 320 kbps, 256 kbps and 128 kbps options.
+- Multi-language audio selection.
+
+Video Downloads
+
+- MP4 downloads.
+- Multiple resolution options.
+- Video quality selection up to 1080p.
+
+Download Management
+
+- Real-time download progress.
+- Live percentage and progress bar.
+- Download speed information.
+- Pause and resume.
+- Cancel downloads.
+- Background downloads.
+- Download notifications.
+- Local download management.
+
+🎧 6. Offline Media Player
+
+- Dedicated offline audio player.
+- Offline video playback.
+- Built-in equalizer.
+- Floating mini-player.
+- Play All.
+- Queue management.
+- Shuffle mode.
+- Repeat One and Repeat All.
+- Background audio playback.
+- Lock-screen media controls.
+
+🚀 7. Performance & Efficiency
+
+NexTube is designed to deliver a powerful experience without unnecessarily consuming device resources.
+
+RAM Efficiency
+
+- Memory-conscious architecture.
+- Optimized image loading.
+- Efficient caching.
+- Reduced unnecessary background processing.
+- Designed for devices with limited RAM.
+
+Storage Efficiency
+
+- Compact application footprint.
+- Local database management.
+- Cache cleaning functionality.
+- Efficient media organization.
+- Direct download management.
+
+Data Saver
+
+- Dedicated Data Saver modes.
+- Manual video quality selection.
+- Lower-resolution playback options.
+- Better control over streaming data consumption.
+
+More features. Less resource consumption.
+
+🎨 8. Modern User Interface
+
+- Modern Material Design 3 styling.
+- Clean and intuitive navigation.
+- Modern video player design.
+- Dedicated Music interface.
+- Full-screen Shorts experience.
+- Smooth screen transitions.
+- Interactive media controls.
+- Modern search interface.
+- Responsive layouts.
+- Consistent visual design.
+
+🔒 9. Privacy-Focused Experience
+
+- No mandatory Google account.
+- No Google Play Services dependency.
+- No MicroG requirement.
+- No API key configuration.
+- Local watch history.
+- Local subscriptions.
+- Local favourites.
+- Saved playlists and downloads.
+- Privacy mode to pause watch history.
+
+🛠️ 10. Additional Features
+
+- SponsorBlock integration.
+- Automatic sponsor segment skipping.
+- Configurable sponsor categories.
+- Manual sponsor skipping.
+- Search suggestions.
+- Search history management.
+- Video comments and replies.
+- Channel exploration.
+- Channel subscriptions.
+- Geographic content region selection.
+- Multi-language audio tracks.
+- Multiple application languages.
+- Picture-in-Picture support.
+- Automatic playback continuation.
+
+---
+
+📱 Screenshots
+
+Screenshots showcasing the NexTube experience will be added here.
+
+Coming soon!
+
+---
+
+⚙️ Technical Information
+
+Specification| Details
+Application Name| NexTube
+Package Name| "com.nextube.app"
+Platform| Android
+Programming Language| Kotlin
+UI Framework| Jetpack Compose
+Design System| Material Design 3
+Architecture| MVVM
+Local Database| SQLite
+Video Engine| PhantomRenderEngine
+Content Interface| InnerTube
+Minimum Android| Android 8.0 (API 26)
+Target Android| Android 14 (API 34)
+License| MIT
+
+Technology Stack
+
+- Kotlin
+- Jetpack Compose
+- Android WebView
+- Android Foreground Services
+- SQLite
+- Kotlin Coroutines
+- StateFlow
+- Custom Media Download Engine
+- SponsorBlock API
+- InnerTube API
+
+---
+
+📥 Download NexTube
+
+Get the latest available version from the official GitHub Releases page.
 
 <p align="center">
-  <img src="screenshots/Screenshot_20261024-164936.jpg" width="31%" alt="Storyboard Scrubber">
-  <img src="screenshots/Screenshot_20261024-164941.jpg" width="31%" alt="Comments Sheet">
-  <img src="screenshots/Screenshot_20261024-164948.jpg" width="31%" alt="Mix Queue">
-</p>
+  <a href="https://github.com/Sanju602t/NexTube/releases">
+    <img src="https://img.shields.io/badge/Download-Latest%20Release-2ea44f?style=for-the-badge&logo=android" />
+  </a>
+</p>- Repository: https://github.com/Sanju602t/NexTube
+- Releases: https://github.com/Sanju602t/NexTube/releases
+
+---
+
+🐛 Bug Reports & Feature Requests
+
+NexTube has undergone extensive hands-on testing. However, minor bugs or unexpected issues may still occur.
+
+If you encounter any problem:
+
+1. Visit the GitHub Issues section.
+2. Check whether someone has already reported the same issue.
+3. Open a new issue if necessary.
+4. Describe the problem clearly.
+5. Include your Android version and device information.
+6. Attach screenshots or logs whenever possible.
+
+Found a bug? Don't hesitate to report it!
+
+Every useful report helps make NexTube better.
+
+👉 "Report an Issue" (https://github.com/Sanju602t/NexTube/issues/new)
+
+---
+
+🚧 Development Status
+
+NexTube is actively being developed.
+
+The project continues to receive improvements, optimizations, feature enhancements and bug fixes.
+
+Some features may evolve as development progresses.
+
+Feedback, suggestions and well-documented bug reports are always appreciated.
+
+---
+
+🙏 Special Thanks
+
+NexTube wouldn't be where it is without the tools, projects and communities that made its development possible.
+
+Special appreciation to:
+
+- "Freebuff" (https://freebuff.com/) — For making mobile-based development, code modifications and APK building significantly more accessible. An invaluable tool in the NexTube development journey.
+
+- "PhantomTube" (https://github.com/Fiki-io/PhantomTube) — For the original project and technical foundation from which NexTube evolved.
+
+- "SponsorBlock" (https://sponsor.ajay.app/) — For its community-driven sponsor segment database and API.
+
+- "NewPipe Community" (https://github.com/TeamNewPipe) — For valuable open-source research and documentation.
+
+- Open-Source Android Developers — For sharing their knowledge, tools and contributions with the developer community.
+
+- Innertube Api — it's help's too
+
+Every contribution, every tool and every bit of inspiration matters. Thank you!
+
+---
+
+⚖️ Disclaimer
+
+NexTube is an independent, open-source Android application developed for educational and research purposes.
+
+NexTube is not affiliated with, endorsed by, or officially connected to Google LLC or YouTube.
+
+YouTube and all associated trademarks, logos and product names belong to their respective owners.
+
+Users are responsible for ensuring that their use of the application complies with applicable laws and the terms of the services they access.
+
+---
+
+📄 License
+
+NexTube is distributed under the MIT License.
+
+See the "LICENSE" (LICENSE) file for details.
+
+---
 
 <p align="center">
-  <img src="screenshots/Screenshot_20261024-164950.jpg" width="31%" alt="Offline Audio Player">
-  <img src="screenshots/Screenshot_20261024-165118.jpg" width="31%" alt="Downloads List">
-  <img src="screenshots/Screenshot_20261024-165133.jpg" width="31%" alt="Search Interface">
+  <b>Made with dedication, countless hours of work and a passion for building something better.</b>
+  <br><br>
+  ⭐ If you like NexTube, consider giving this repository a star!
+  <br>
+  <b>Thank you for supporting NexTube.</b>
 </p>
-
-
----
-
-## Features
-
-### 1. Video Playback & Player Controls
-- Zero-tracking YouTube player bridge using Android `WebView` with `PhantomRenderEngine` request interception (`shouldInterceptRequest`) and virtual HTTPS origin (`appassets.androidplatform.net`) to prevent error codes 150, 152, and 153.
-- Resolution selector with manual quality overrides (Auto, 1080p Full HD, 720p HD, 480p, 360p, 240p, 144p).
-- Playback speed adjustment with granular speed presets (0.25x to 2.0x).
-- Background audio playback powered by an Android foreground media service (`PhantomMediaService`) with system audio focus and lockscreen controls.
-- Automatic Picture-in-Picture (PiP) transition when navigating home or switching applications.
-- Storyboard seekbar scrubber (`StoryboardHelper`) displaying frame-by-frame visual thumbnail previews during timeline scrubbing.
-- Interactive endscreen card parsing (`PlayerEndscreenOverlay`) for direct navigation to related content and recommendations.
-- Interactive description sheet with view counts, publication dates, and full text descriptions.
-- Comment sheet with support for top comments, nested replies, author avatars, and timestamps.
-- Related video recommendations, mix radio queues, and up-next video playlists.
-- Collapsible bottom mini-player bar (`PhantomMiniPlayer`) for uninterrupted browsing while media is playing.
-
-### 2. Built-in SponsorBlock Integration
-- Direct integration with the SponsorBlock API (`SponsorBlockClient`) for community-driven segment skipping.
-- Configurable segment categories: Sponsor, Self-Promotion, Interaction Reminder, Intro, and Outro.
-- Automatic skip mode or non-intrusive manual skip pill notification with undo support.
-
-### 3. Media Downloader & Offline Storage
-- Integrated multi-format media download engine (`PhantomDownloadEngine` and `PhantomDownloader`).
-- High-quality MP3/M4A audio downloading (320 kbps, 256 kbps, 128 kbps) with audio language selection.
-- MP4 video downloading across multiple quality presets (up to 1080p).
-- Real-time download progress tracking with live percentage, a progress bar, and pause, resume and cancel options.
-- Media files are indexed in a local SQLite database (`PhantomDatabase` / `DownloadEntity`) with file size calculation and direct storage management.
-
-### 4. Dedicated Offline Audio & Video Player
-- Standalone offline audio player manager (`OfflineAudioPlayerManager`) and foreground playback service (`PhantomOfflineAudioService`).
-- Background offline music playback with system notification controls and media metadata.
-- Queue management with one-tap "Play All", shuffle mode, and repeat modes (Off, Repeat All, Repeat One).
-- Dedicated offline video player dialog for playing downloaded MP4 files directly within the application.
-- Floating offline mini-player controls across app screens.
-
-### 5. Content Discovery & Search
-- Categorized feeds parsed via InnerTube API (All, Trending, Music, Gaming, News, Podcasts, Technology, Animation).
-- Dedicated Music tab with a songs-only feed: non-song results are filtered out using title, channel and duration checks.
-- Search opens with the keyboard automatically, and includes an Audio search filter for songs and music.
-- Geographic content region selector (Global, ID, US, JP, KR, and more) to customize trending topics and feeds without proxy requirements.
-- Live search suggestions with autocomplete query endpoints.
-- Channel exploration screen with channel banner, subscriber count, avatar caching, video listings, Shorts tab, and channel description.
-- Search history tracking with instant removal and one-tap clear functionality.
-
-### 6. Local Library & Privacy First
-- 100% offline-first architecture; does not require Google account authentication or API keys.
-- Local watch history with resume playback position tracking.
-- Local channel subscriptions and bookmarked/favorite videos stored locally in SQLite (`PhantomDatabase`).
-- Privacy mode to pause watch history collection at any time.
-- Built-in cache cleaner with real-time directory calculation for internal and external cache directories.
-
-### 7. Multi-Language Localization
-- Full UI localization support:
-  - English (`en`)
-  - Indonesian (`id`)
-  - Spanish (`es`)
-  - Japanese (`ja`)
-  - Russian (`ru`)
-
----
-
-## Technical Architecture
-
-```
-com.phantom.tube/
-├── core/
-│   ├── config/        # Endpoint configuration, URL classifier, and version policy (PhantomConfig)
-│   ├── crash/         # Uncaught exception boundary and crash reporting activity
-│   ├── database/      # SQLiteOpenHelper database (History, Favorites, Subscriptions, Downloads)
-│   ├── image/         # Custom async image loader & caches (PhantomImageLoader, PhantomAsyncImage)
-│   ├── network/       # Custom HttpURLConnection client (PhantomHttpClient) & connectivity observer
-│   ├── theme/         # Material 3 design system, typography, and color tokens
-│   ├── update/        # In-app release checker and APK installer (UpdateManager)
-│   └── util/          # Localization, region resolution, memory optimizer, and context helpers
-├── data/
-│   ├── download/      # PhantomDownloadEngine, Downloader, and format models
-│   ├── innertube/     # InnerTube client, network request dispatchers, and parsers
-│   ├── model/         # Data contracts for videos, channels, and feeds
-│   ├── repository/    # PhantomRepository single source of truth
-│   ├── settings/      # Reactive preferences (PhantomPreferences) via StateFlow
-│   └── sponsorblock/  # SponsorBlock API client and segment data
-├── player/
-│   ├── offline/       # OfflineAudioPlayerManager and PhantomOfflineAudioService
-│   ├── service/       # PhantomMediaService foreground player service
-│   ├── PhantomPlayerBridge.kt  # WebView JavaScript interface bridge
-│   ├── PhantomPlayerView.kt    # WebView player container and request interceptor
-│   ├── PlayerWebAssets.kt      # Embedded player HTML, CSS, and clean-engine JS assets
-│   └── StoryboardHelper.kt     # Storyboard thumbnail mosaic calculator
-└── ui/
-    ├── components/    # Reusable M3 widgets (Scrubber, MiniPlayer, VideoCard, Shimmer)
-    └── screens/       # Jetpack Compose screens (Home, Player, Channel, Search, Downloads, Settings)
-```
-
-### Technology Stack
-
-| Layer | Component |
-|---|---|
-| Programming Language | 100% Pure Kotlin (JVM 17) |
-| UI Framework | Jetpack Compose (Material Design 3) |
-| Architecture | MVVM with Reactive StateFlow & Coroutines |
-| Local Persistence | Android SQLite (`SQLiteOpenHelper` / `PhantomDatabase`) |
-| Networking | Custom `HttpURLConnection` client (`PhantomHttpClient`) & Android `WebView` |
-| Image Loading | Custom Async Memory/Disk Image Loader (`PhantomImageLoader` / `PhantomAsyncImage`) |
-| Audio & Media | Android Foreground Service, `MediaSession`, `MediaPlayer` & `VideoView` |
-
----
-
-## Specifications
-
-- **Package Name:** `com.nextube.app`
-- **Minimum Android Version:** Android 8.0 (API Level 26)
-- **Target Android Version:** Android 14 (API Level 34)
-- **Application Binary Size:** ~1.6 MB
-- **Dependencies:** Standalone; no Google Play Services, MicroG, or external accounts required.
-
----
-
-## Building from Source
-
-### Prerequisites
-- JDK 17 (Eclipse Temurin recommended)
-- Android SDK (API 34)
-
-### Build via Command Line
-Clone the repository and build the release APK using Gradle:
-
-```bash
-git clone https://github.com/Fiki-io/PhantomTube.git
-cd PhantomTube
-chmod +x gradlew
-./gradlew assembleRelease
-```
-
-The compiled release artifact will be generated at:
-```
-app/build/outputs/apk/release/app-release.apk
-```
-
-### Continuous Integration (GitHub Actions)
-This repository includes an automated build pipeline configured in `.github/workflows/build.yml`. Pushes or workflow dispatches automatically execute on Ubuntu runners using preinstalled Android SDK and upload signed release APK artifacts.
-
----
-
-## Acknowledgements
-
-PhantomTube stands on the shoulders of the open-source community and privacy-focused developers worldwide. Sincere gratitude and respect go to:
-
-- **[SponsorBlock](https://sponsor.ajay.app)**: Created by Ajay Ramachandran and maintained by its global community. Thank you for providing the crowdsourced database and public API that makes seamless segment skipping possible.
-- **InnerTube & Open-Source Media Researchers**: Deep appreciation to the contributors of open-source projects such as NewPipe, yt-dlp, and Invidious for their foundational research, documentation, and parsing insights into YouTube InnerTube endpoints.
-- **Open-Source Ecosystem**: Special thanks to the AndroidX and Jetpack Compose teams for providing the UI and lifecycle tooling that enables an ultra-compact binary footprint.
-
----
-
-## Disclaimer
-
-This software is developed for educational and research purposes as a lightweight Android client. All product names, logos, and brands are property of their respective owners. YouTube is a trademark of Google LLC. PhantomTube is not affiliated with, endorsed by, or associated with Google LLC or YouTube.
-
----
-
-## License
-
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
-
----
-
-## Community & Support
-
-Have questions, feature requests, or bug reports? Join our official community channel to get updates and connect with other users:
-
-- **Telegram Group:** [https://t.me/phantomtubeofficial](https://t.me/phantomtubeofficial)
-- **GitHub Issues:** [Report a Bug or Request a Feature](https://github.com/Fiki-io/PhantomTube/issues)
