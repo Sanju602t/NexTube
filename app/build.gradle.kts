@@ -22,22 +22,23 @@ android {
     }
 
     signingConfigs {
-        getByName("debug") {
-            val debugFile = file("debug.keystore")
-            if (debugFile.exists()) {
-                storeFile = debugFile
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
-            }
-        }
-        create("release") {
-            storeFile = file("release.jks")
-            storePassword = "phantom2026"
-            keyAlias = "phantom"
-            keyPassword = "phantom2026"
+    getByName("debug") {
+        val debugFile = file("debug.keystore")
+        if (debugFile.exists()) {
+            storeFile = debugFile
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
+
+    create("release") {
+        storeFile = file("release.jks")
+        storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: ""
+        keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: ""
+        keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+    }
+}
 
     buildTypes {
         debug {
