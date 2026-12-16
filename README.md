@@ -29,14 +29,12 @@ NexTube isn't just another lightweight YouTube client.
 It is designed around three important principles:
 
 - Performance: Fast streaming startup, efficient memory management and smooth navigation.
-- Personalization: An independent NexTube Recommendation Engine that aims to make content discovery more relevant.
+- Personalization: An independent NexTube Recommendation Engine designed to make content discovery more relevant.
 - Experience: A modern interface with dedicated experiences for videos, music and Shorts.
 
 Whether you're watching videos, discovering new music or scrolling through Shorts, NexTube aims to keep everything fast, simple and enjoyable.
 
 ---
-
-🌟 Key Features
 
 ⚡ 1. Advanced Video Streaming
 
@@ -44,7 +42,7 @@ Enjoy a powerful streaming experience with performance-focused playback technolo
 
 - Streaming quality support up to 4K Ultra HD, where available.
 - Fast video playback startup.
-- Automatic audio quality selection.
+- Automatic best audio quality selection.
 - Manual video quality selection.
 - Adaptive playback options.
 - Playback speed controls (0.25x–2x).
@@ -62,8 +60,6 @@ Built with one primary goal: Get your video playing as quickly as possible.
 🧠 2. NexTube Recommendation Engine
 
 Meet the independent recommendation experience built into NexTube.
-
-NexTube features its own Recommendation Engine, designed to improve content discovery and provide a more personalized browsing experience.
 
 - Personalized content discovery.
 - Dedicated recommendation experience.
@@ -85,15 +81,9 @@ Enjoy short-form content through a dedicated, full-screen vertical scrolling exp
 - Full-screen viewing experience.
 - Easy navigation between Shorts.
 
-Control your Shorts viewing experience with dedicated quality preferences.
-
 🎵 4. Dedicated Music Section
 
 A complete music-focused experience inside NexTube.
-
-Discover and listen to music without mixing everything with regular video content.
-
-Music Features:
 
 - Dedicated Music tab.
 - Songs-only content feed.
@@ -112,7 +102,7 @@ Music Features:
 - Queue management.
 - Shuffle and repeat controls.
 
-Whether you're listening to your favourite songs or discovering something new, NexTube keeps your music experience organized.
+Discover and enjoy your favourite music in a dedicated listening environment.
 
 📥 5. Powerful Built-in Downloader
 
@@ -143,8 +133,6 @@ Download Management
 - Local download management.
 
 🎧 6. Offline Media Player
-
-Your downloaded media deserves a proper player.
 
 - Dedicated offline audio player.
 - Offline video playback.
@@ -177,18 +165,16 @@ Storage Efficiency
 - Efficient media organization.
 - Direct download management.
 
-Data Efficiency
+Data Saver
 
 - Dedicated Data Saver modes.
 - Manual video quality selection.
 - Lower-resolution playback options.
 - Better control over streaming data consumption.
 
-The objective is simple: More functionality with less resource consumption.
+More features. Less resource consumption.
 
 🎨 8. Modern User Interface
-
-NexTube features a modern Android interface designed for comfortable everyday use.
 
 - Modern Material Design 3 styling.
 - Clean and intuitive navigation.
@@ -203,8 +189,6 @@ NexTube features a modern Android interface designed for comfortable everyday us
 
 🔒 9. Privacy-Focused Experience
 
-Enjoy your content without mandatory account authentication.
-
 - No mandatory Google account.
 - No Google Play Services dependency.
 - No MicroG requirement.
@@ -214,8 +198,6 @@ Enjoy your content without mandatory account authentication.
 - Local favourites.
 - Saved playlists and downloads.
 - Privacy mode to pause watch history.
-
-Your local library stays on your device.
 
 🛠️ 10. Additional Features
 
@@ -238,11 +220,11 @@ Your local library stays on your device.
 
 📱 Screenshots
 
-Screenshots will be added here to showcase the NexTube experience.
+Screenshots showcasing the NexTube experience will be added here.
 
-<p align="center">
-  <i>Coming soon — More application screenshots.</i>
-</p>---
+Coming soon!
+
+---
 
 ⚙️ Technical Information
 
@@ -255,7 +237,6 @@ UI Framework| Jetpack Compose
 Design System| Material Design 3
 Architecture| MVVM
 Local Database| SQLite
-Networking| Custom HTTP Client
 Video Engine| PhantomRenderEngine
 Content Interface| InnerTube
 Minimum Android| Android 8.0 (API 26)
@@ -285,19 +266,14 @@ Get the latest available version from the official GitHub Releases page.
   <a href="https://github.com/Sanju602t/NexTube/releases">
     <img src="https://img.shields.io/badge/Download-Latest%20Release-2ea44f?style=for-the-badge&logo=android" />
   </a>
-</p>Official Repository:
-https://github.com/Sanju602t/NexTube
-
-Release Downloads:
-https://github.com/Sanju602t/NexTube/releases
+</p>- Repository: https://github.com/Sanju602t/NexTube
+- Releases: https://github.com/Sanju602t/NexTube/releases
 
 ---
 
 🐛 Bug Reports & Feature Requests
 
-NexTube is continuously being developed and improved.
-
-Although the application has undergone extensive hands-on testing, minor bugs or unexpected issues may still occur.
+NexTube has undergone extensive hands-on testing. However, minor bugs or unexpected issues may still occur.
 
 If you encounter any problem:
 
@@ -308,7 +284,7 @@ If you encounter any problem:
 5. Include your Android version and device information.
 6. Attach screenshots or logs whenever possible.
 
-Found a bug? Don't hesitate to report it.
+Found a bug? Don't hesitate to report it!
 
 Every useful report helps make NexTube better.
 
@@ -328,18 +304,25 @@ Feedback, suggestions and well-documented bug reports are always appreciated.
 
 ---
 
-🙏 Acknowledgements
+🙏 Special Thanks
 
-NexTube builds upon the work and research of the open-source community.
+NexTube wouldn't be where it is without the tools, projects and communities that made its development possible.
 
-Special thanks to:
+Special appreciation to:
 
-- PhantomTube — For the original project and foundation from which NexTube evolved.
-- SponsorBlock — For its community-driven sponsor segment database and API.
-- NewPipe Community — For valuable open-source research and documentation.
-- Open-Source Android Developers — For their contributions to the Android development ecosystem.
+- "Freebuff" (https://freebuff.com/) — For making mobile-based development, code modifications and APK building significantly more accessible. An invaluable tool in the NexTube development journey.
 
-Respect to everyone whose work makes projects like NexTube possible.
+- "PhantomTube" (https://github.com/Fiki-io/PhantomTube) — For the original project and technical foundation from which NexTube evolved.
+
+- "SponsorBlock" (https://sponsor.ajay.app/) — For its community-driven sponsor segment database and API.
+
+- "NewPipe Community" (https://github.com/TeamNewPipe) — For valuable open-source research and documentation.
+
+- Open-Source Android Developers — For sharing their knowledge, tools and contributions with the developer community.
+
+- Innertube Api — it's help's too
+
+Every contribution, every tool and every bit of inspiration matters. Thank you!
 
 ---
 
