@@ -32,12 +32,14 @@ android {
         }
     }
 
-    create("release") {
-        storeFile = file("release.jks")
-        storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: ""
-        keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: ""
-        keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: ""
-    }
+     create("release") {
+    storeFile = file("release.jks")
+    storeType = "PKCS12"
+
+    storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: ""
+    keyAlias = "phantom"
+    keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+}
 }
 
     buildTypes {
