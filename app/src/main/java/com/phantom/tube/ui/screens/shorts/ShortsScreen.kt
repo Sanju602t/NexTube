@@ -72,6 +72,8 @@ import com.phantom.tube.player.PhantomPlayerController
 import com.phantom.tube.ui.components.PhantomChip
 import com.phantom.tube.ui.components.PhantomIcons
 import com.phantom.tube.ui.components.iosBounceClick
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val SHORTS_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -108,8 +110,10 @@ fun ShortsScreen(
         continuation = token
         loadFailed = merged.isEmpty()
         isLoading = false
+        // Let the first reel start before using bandwidth for more pages.
+        if (merged.isNotEmpty()) delay(600)
         var guard = 0
-        while (merged.size < 12 && !token.isNullOrBlank() && guard < 4) {
+        while (merged.isNotEmpty() && merged.size < 12 && !token.isNullOrBlank() && guard < 4) {
             val next = repository.getReelsPage(token)
             val fresh = next.videos.filter { video -> merged.none { it.id == video.id } }
             if (fresh.isEmpty()) break
@@ -223,6 +227,8 @@ private fun ShortsPager(
     var isPlaying by remember { mutableStateOf(true) }
     var repeatedOnceVideoId by remember { mutableStateOf<String?>(null) }
     var fallbackAttemptedId by remember { mutableStateOf<String?>(null) }
+    var iframeFallbackVideoId by remember { mutableStateOf<String?>(null) }
+    var streamJob by remember { mutableStateOf<Job?>(null) }
     // Id of the reel that already sent its first frame. Until then the poster stays on top,
     // so a swipe never shows a black screen or the player loader.
     var firstFrameVideoId by remember { mutableStateOf<String?>(null) }
@@ -259,11 +265,22 @@ private fun ShortsPager(
                             fallbackAttemptedId = vid
                             scope.launch {
                                 val stream = repository.resolveDirectStream(vid)
-                                if (stream != null && activeVideoId == vid) {
-                                    controller.playDirectStream(stream.url, vid, 0f)
-                                    if (playbackSpeed != 1f) controller.setPlaybackRate(playbackSpeed)
+                                if (activeVideoId == vid) {
+                                    if (stream != null) {
+                                        controller.playDirectStream(stream.url, vid, 0f, shortForm = true)
+                                        if (playbackSpeed != 1f) controller.setPlaybackRate(playbackSpeed)
+                                    } else if (iframeFallbackVideoId != vid) {
+                                        iframeFallbackVideoId = vid
+                                        controller.loadVideo(vid)
+                                    }
                                 }
                             }
+                        } else if (vid.isNotBlank() && iframeFallbackVideoId != vid) {
+                            // Native stream failed: fall back to the embed player once.
+                            iframeFallbackVideoId = vid
+                            controller.loadVideo(vid)
+                            if (playbackSpeed != 1f) controller.setPlaybackRate(playbackSpeed)
+                            if (shortsQuality != "auto") controller.setPlaybackQuality(shortsQuality)
                         }
                     }
                 }
@@ -280,17 +297,42 @@ private fun ShortsPager(
     val isDisliked = dislikedVideoId == currentVideo.id
 
     LaunchedEffect(currentVideo.id, isPlayerOpen) {
+        streamJob?.cancel()
+        streamJob = null
         activeVideoId = currentVideo.id
         firstFrameVideoId = null
         repeatedOnceVideoId = null
         fallbackAttemptedId = null
+        iframeFallbackVideoId = null
         if (isPlayerOpen) {
             controller.pause()
         } else {
             isPlaying = true
-            controller.loadVideo(currentVideo.id)
-            if (playbackSpeed != 1f) controller.setPlaybackRate(playbackSpeed)
-            if (shortsQuality != "auto") controller.setPlaybackQuality(shortsQuality)
+            val vid = currentVideo.id
+            val cached = repository.getCachedDirectStream(vid)
+            if (cached != null) {
+                // Stream URL already resolved: native HTML5 video starts at once,
+                // no iframe boot and no embed-page round trip.
+                fallbackAttemptedId = vid
+                controller.playDirectStream(cached.url, vid, 0f, shortForm = true)
+                if (playbackSpeed != 1f) controller.setPlaybackRate(playbackSpeed)
+            } else {
+                streamJob = scope.launch {
+                    val stream = repository.resolveDirectStream(vid)
+                    if (activeVideoId != vid) return@launch
+                    if (stream != null) {
+                        fallbackAttemptedId = vid
+                        controller.playDirectStream(stream.url, vid, 0f, shortForm = true)
+                        if (playbackSpeed != 1f) controller.setPlaybackRate(playbackSpeed)
+                    } else {
+                        // Last resort: embed player.
+                        iframeFallbackVideoId = vid
+                        controller.loadVideo(vid)
+                        if (playbackSpeed != 1f) controller.setPlaybackRate(playbackSpeed)
+                        if (shortsQuality != "auto") controller.setPlaybackQuality(shortsQuality)
+                    }
+                }
+            }
         }
     }
 
@@ -302,14 +344,17 @@ private fun ShortsPager(
         if (shortsQuality != "auto") controller.setPlaybackQuality(shortsQuality)
     }
 
-    // Preload the next reels (and keep a couple of previous players warm for a short time).
-    LaunchedEffect(currentPage, videos.size, preloadCount) {
+    // Resolve the next reel stream URLs in the background once the current reel has
+    // started. Tiny InnerTube requests only, no hidden players, so the active reel keeps
+    // all CPU and bandwidth.
+    LaunchedEffect(currentPage, videos.size) {
+        delay(700)
         val ids = buildList {
-            for (offset in 1..preloadCount) {
+            for (offset in 1..2) {
                 videos.getOrNull(currentPage + offset)?.id?.let { add(it) }
             }
         }
-        controller.preloadShorts(ids, keepPrevious = 2)
+        if (ids.isNotEmpty()) repository.prefetchDirectStreams(ids)
     }
 
     // Load the next feed page while 8 reels are still ahead, so the buffer never runs dry.

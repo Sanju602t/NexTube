@@ -134,7 +134,7 @@
     <string name="action_download">Скачать</string>
     <string name="action_downloaded">Скачано</string>
     <string name="download_sheet_title">Скачать медиа офлайн</string>
-    <string name="download_audio_tab">Аудио музыка (MP3)</string>
+    <string name="download_audio_tab">Аудио музыка (M4A)</string>
     <string name="download_video_tab">Видео (MP4)</string>
     <string name="download_storage_note">Скачивайте MP3/MP4 и наслаждайтесь воспроизведением офлайн</string>
     <string name="settings_section_downloads">Загрузки медиа</string>
@@ -199,6 +199,7 @@
 
     <!-- Player Controls & Notices -->
     <string name="player_minimize">Свернуть плеер</string>
+    <string name="player_audio_language">Audio language</string>
     <string name="player_captions_on">Субтитры включены</string>
     <string name="player_captions_off">Субтитры выключены</string>
     <string name="player_captions_turn_on">Включить субтитры</string>
@@ -243,7 +244,7 @@
     <!-- Downloads Screen & Actions -->
     <string name="downloads_search_hint">Поиск песен или видео...</string>
     <string name="downloads_filter_all">Все (%1$s)</string>
-    <string name="downloads_filter_audio">Аудио MP3 (%1$s)</string>
+    <string name="downloads_filter_audio">Аудио M4A (%1$s)</string>
     <string name="downloads_filter_video">Видео MP4 (%1$s)</string>
     <string name="downloads_play_all_count">Воспроизвести все (%1$s)</string>
     <string name="downloads_shuffle_on">Перемешивание включено</string>
@@ -277,7 +278,7 @@
     <string name="download_error_general">Не удалось загрузить медиафайл</string>
     <string name="download_error_convert">Не удалось выполнить конвертацию видео</string>
     <string name="download_prep_title">Подготовка %1$s...</string>
-    <string name="download_prep_connecting">Подключение к серверу конвертации...</string>
+    <string name="download_prep_connecting">Finding the best stream on this device...</string>
     <string name="download_progress_title">Загрузка %1$s</string>
     <string name="download_progress_bg_note">Работает в фоновом режиме</string>
     <string name="download_success_title">Загрузка успешно сохранена!</string>
@@ -388,9 +389,9 @@
     <string name="sponsor_category_outro">Аутро</string>
     <string name="sponsor_category_selfpromo">Самореклама</string>
     <string name="sponsor_category_interaction">Взаимодействие</string>
-    <string name="download_desc_mp3_320">MP3 • Студийное качество</string>
-    <string name="download_desc_mp3_256">MP3 • Высокое качество</string>
-    <string name="download_desc_mp3_128">MP3 • Стандартный компактный</string>
+    <string name="download_desc_mp3_320">M4A • Студийное качество</string>
+    <string name="download_desc_mp3_256">M4A • Высокое качество</string>
+    <string name="download_desc_mp3_128">M4A • Стандартный компактный</string>
     <string name="download_desc_mp4_1080">MP4 • Высокое разрешение 1080p</string>
     <string name="download_desc_mp4_720">MP4 • Четкое разрешение 720p</string>
     <string name="download_desc_mp4_360">MP4 • Экономия трафика 360p</string>
@@ -412,6 +413,7 @@
     <string name="player_current_chapter">Эпизод</string>
     <string name="search_filter_all">Все</string>
     <string name="search_filter_video">Видео</string>
+    <string name="search_filter_audio">Аудио</string>
     <string name="search_filter_channel">Каналы</string>
     <string name="search_filter_playlist">Плейлисты</string>
     <string name="search_filter_upload_date">По дате загрузки</string>
@@ -492,4 +494,8 @@
     <string name="settings_shorts_preload">Предзагрузка следующих видео</string>
     <string name="settings_shorts_preload_desc">Загружает следующие Shorts до свайпа</string>
     <string name="settings_shorts_preload_count">%1$d видео</string>
+    <string name="settings_preferred_audio_language">Preferred Audio Language</string>
+    <string name="settings_preferred_audio_language_desc">For videos with many languages</string>
+    <string name="download_audio_language_title">Audio Language</string>
+    <string name="download_audio_language_loading">Checking languages…</string>
 </resources>

@@ -61,7 +61,7 @@ object PlayerWebAssets {
 </html>
 """
 
-    private const val RAW_ENGINE_HTML = """
+    private const val RAW_ENGINE_HTML_A = """
 <!DOCTYPE html>
 <html>
 <head>
@@ -134,6 +134,9 @@ object PlayerWebAssets {
             background: #000 !important;
             object-fit: contain !important;
             z-index: 5 !important;
+        }
+        #phantom-fallback-video.phantom-short {
+            object-fit: cover !important;
         }
         body.phantom-collapsed iframe {
             width: 1px !important;
@@ -313,17 +316,9 @@ object PlayerWebAssets {
                                         var f = tp.getIframe ? tp.getIframe() : null;
                                         if (f) { slot.iframe = f; markPreloadIframe(f); }
                                     } catch(e) {}
-                                    // Warm the buffer muted for a moment, then go back to 0 so the
-                                    // swap starts at once without playing the whole clip hidden.
-                                    try { tp.playVideo(); } catch(e) {}
-                                    setTimeout(function() {
-                                        try {
-                                            if (preloadSlots[id] && preloadSlots[id].player === tp) {
-                                                tp.pauseVideo();
-                                                tp.seekTo(0, true);
-                                            }
-                                        } catch(e) {}
-                                    }, 1400);
+                                    // Do NOT start hidden playback here: it steals bandwidth and
+                                    // decoder time from the active reel and makes the visible
+                                    // video start later. A ready hidden iframe is enough.
                                 }
                             } catch(e) {}
                         },
@@ -455,11 +450,15 @@ object PlayerWebAssets {
             ensureHostAudioFull();
             startTimeTicker();
             setTimeout(sendStoryboard, 1500);
+            lastAudioTracksJson = '';
+            setTimeout(reportAudioTracks, 900);
+            setTimeout(reportAudioTracks, 2200);
             return true;
         }
 
-        window.playDirectStream = function(url, videoId, startSec) {
+        window.playDirectStream = function(url, videoId, startSec, opts) {
             try {
+                var isShort = !!(opts && opts.short);
                 destroyFallbackVideo();
                 try { if (player && typeof player.pauseVideo === 'function') player.pauseVideo(); } catch(e) {}
                 try {
@@ -472,11 +471,12 @@ object PlayerWebAssets {
                 activeVideoId = videoId;
                 lastReportedYtState = -999;
                 desiredPlayState = true;
-                pendingFadeInOnPlay = true;
+                pendingFadeInOnPlay = !isShort;
                 cancelAudioFade();
                 sleepFadeFactor = 1.0;
                 var v = document.createElement('video');
                 v.id = 'phantom-fallback-video';
+                if (isShort) v.className = 'phantom-short';
                 v.setAttribute('playsinline', '');
                 v.playsInline = true;
                 v.preload = 'auto';
@@ -492,11 +492,12 @@ object PlayerWebAssets {
                 v.addEventListener('playing', function() {
                     if (fallbackVideo !== v) return;
                     try { v.muted = false; } catch(e) {}
+                    if (isShort) { v.volume = Math.max(0, Math.min(1, currentFadeVolume * sleepFadeFactor)); }
                     if (window.PhantomBridge) window.PhantomBridge.onStateChange(1);
                     startTimeTicker();
                     if (pendingFadeInOnPlay) {
                         pendingFadeInOnPlay = false;
-                        startVolumeFade(1.0, 1200);
+                        startVolumeFade(1.0, 350);
                     }
                 });
                 v.addEventListener('waiting', function() {
@@ -585,6 +586,340 @@ object PlayerWebAssets {
                 }
             } catch(e) {}
         });
+
+        var lastAudioTracksJson = '';
+        var lastSentAudioJson = '';
+        var lastCapturedMediaKey = '';
+
+        function phantomNameText(dn) {
+            if (!dn) return '';
+            if (typeof dn === 'string') return dn;
+            if (dn.simpleText) return dn.simpleText;
+            if (dn.runs) return dn.runs.map(function(r) { return r.text || ''; }).join('');
+            return '';
+        }
+
+        // Newer YouTube audio track ids look like "251;Cg8KBWFjb250...": an itag plus
+        // URL-safe base64 protobuf xtags with lang=.. and acont=.. (original/dubbed).
+        // Decode them so the app can show real language names (Hindi, English, ...).
+        function phantomBase64Bytes(raw) {
+            try {
+                var t = String(raw || '').replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/=]/g, '');
+                if (!t) return [];
+                while (t.length % 4) t += '=';
+                var bin = atob(t);
+                var out = [];
+                for (var i = 0; i < bin.length; i++) out.push(bin.charCodeAt(i));
+                return out;
+            } catch (e) { return []; }
+        }
+        function phantomBytesText(bytes) {
+            var s = '';
+            for (var i = 0; i < bytes.length; i++) {
+                if (bytes[i] < 32 || bytes[i] > 126) return '';
+                s += String.fromCharCode(bytes[i]);
+            }
+            return s;
+        }
+        function phantomReadVarint(b, i) {
+            var r = 0, m = 1, c;
+            do {
+                if (i >= b.length) return null;
+                c = b[i++];
+                r += (c & 127) * m;
+                m *= 128;
+            } while (c & 128);
+            return { value: r, next: i };
+        }
+        function phantomXtagsInfo(raw) {
+            var res = { lang: '', acont: '' };
+            if (!raw) return res;
+            var s = String(raw).trim();
+            var semi = s.indexOf(';');
+            if (semi > 0 && /^[0-9A-Za-z]+$/.test(s.substring(0, semi))) s = s.substring(semi + 1);
+            if (!s) return res;
+            if (s.indexOf('=') >= 0) {
+                var parts = s.replace(/^[?]+/, '').split(/[:&,;]/);
+                for (var p = 0; p < parts.length; p++) {
+                    var kv = parts[p].split('=');
+                    if (kv.length !== 2) continue;
+                    var k = kv[0].trim().toLowerCase(), v = kv[1].trim();
+                    if (k === 'lang' && !res.lang) res.lang = v;
+                    if (k === 'acont' && !res.acont) res.acont = v;
+                }
+                if (res.lang || res.acont) return res;
+            }
+            var bytes = phantomBase64Bytes(s);
+            if (!bytes.length) return res;
+            function scan(b, depth) {
+                var i = 0;
+                while (i < b.length) {
+                    var t = phantomReadVarint(b, i);
+                    if (!t) break;
+                    i = t.next;
+                    var wt = t.value & 7, field = Math.floor(t.value / 8);
+                    if (wt === 2) {
+                        var l = phantomReadVarint(b, i);
+                        if (!l) break;
+                        i = l.next;
+                        if (i + l.value > b.length) break;
+                        var sub = b.slice(i, i + l.value);
+                        i += l.value;
+                        if (field === 1) {
+                            // StreamTag { key = 1, value = 2 }
+                            var j = 0, key = '', val = '', isPair = false;
+                            while (j < sub.length) {
+                                var t2 = phantomReadVarint(sub, j);
+                                if (!t2) break;
+                                j = t2.next;
+                                var wt2 = t2.value & 7, f2 = Math.floor(t2.value / 8);
+                                if (wt2 === 2) {
+                                    var l2 = phantomReadVarint(sub, j);
+                                    if (!l2) break;
+                                    j = l2.next;
+                                    if (j + l2.value > sub.length) break;
+                                    var txt = phantomBytesText(sub.slice(j, j + l2.value));
+                                    j += l2.value;
+                                    if (f2 === 1) key = txt;
+                                    else if (f2 === 2) { val = txt; isPair = true; }
+                                } else if (wt2 === 0) {
+                                    var v2 = phantomReadVarint(sub, j);
+                                    if (!v2) break;
+                                    j = v2.next;
+                                } else if (wt2 === 5) j += 4;
+                                else if (wt2 === 1) j += 8;
+                                else break;
+                            }
+                            if (isPair && key && val) {
+                                var kl = key.toLowerCase();
+                                if (kl === 'lang' && !res.lang) res.lang = val;
+                                else if (kl === 'acont' && !res.acont) res.acont = val;
+                            } else if (depth < 4) {
+                                scan(sub, depth + 1);
+                            }
+                        } else if (depth < 4) {
+                            scan(sub, depth + 1);
+                        }
+                    } else if (wt === 0) {
+                        var v = phantomReadVarint(b, i);
+                        if (!v) break;
+                        i = v.next;
+                    } else if (wt === 5) i += 4;
+                    else if (wt === 1) i += 8;
+                    else break;
+                }
+            }
+            scan(bytes, 0);
+            return res;
+        }
+
+        // Real audio language names live on each audio format (audioTrack.displayName).
+        function collectAudioMeta(pr) {
+            var map = {};
+            try {
+                var sd = pr && pr.streamingData;
+                var af = (sd && sd.adaptiveFormats) || [];
+                for (var i = 0; i < af.length; i++) {
+                    var f = af[i] || {};
+                    if ((f.mimeType || '').indexOf('audio/') !== 0) continue;
+                    var at = f.audioTrack || {};
+                    var tid = at.id || '';
+                    var xt = phantomXtagsInfo(f.xtags || '');
+                    var base = (tid.split('.')[0] || f.language || xt.lang || '').toLowerCase();
+                    var alt = (xt.lang || '').toLowerCase();
+                    if (!base && !alt && !tid) continue;
+                    var label = phantomNameText(at.displayName);
+                    var keys = [base, alt];
+                    for (var k = 0; k < keys.length; k++) {
+                        var mk = keys[k];
+                        if (!mk) continue;
+                        var prev = map[mk] || {};
+                        map[mk] = {
+                            label: label || prev.label || '',
+                            isDefault: prev.isDefault || !!at.audioIsDefault,
+                            id: prev.id || tid,
+                            acont: xt.acont || prev.acont || ''
+                        };
+                    }
+                }
+            } catch(e) {}
+            return map;
+        }
+
+        // Share the playing stream URLs + track names with the app so downloads use
+        // the same signed stream that already plays on this device.
+        function reportCapturedMedia() {
+            try {
+                if (!player || typeof player.getPlayerResponse !== 'function') return;
+                var pr = player.getPlayerResponse();
+                if (!pr || !pr.streamingData) return;
+                var vd = (typeof player.getVideoData === 'function') ? player.getVideoData() : null;
+                var vid = (vd && vd.video_id) ? vd.video_id : activeVideoId;
+                if (!vid) return;
+                var sd = pr.streamingData;
+                var af = sd.adaptiveFormats || [];
+                var fm = sd.formats || [];
+                var meta = collectAudioMeta(pr);
+                var audio = [];
+                var tracks = [];
+                var seenTrack = {};
+                for (var i = 0; i < af.length; i++) {
+                    var f = af[i] || {};
+                    var mime = f.mimeType || '';
+                    if (mime.indexOf('audio/') !== 0) continue;
+                    var url = f.url || '';
+                    if (!url) continue;
+                    var at = f.audioTrack || {};
+                    var tid = at.id || '';
+                    var xt = phantomXtagsInfo(f.xtags || '');
+                    var base = ((tid.split('.')[0]) || f.language || xt.lang || '').toLowerCase();
+                    var lbl = phantomNameText(at.displayName) || (meta[base] && meta[base].label) || (meta[(xt.lang || '').toLowerCase()] && meta[(xt.lang || '').toLowerCase()].label) || '';
+                    audio.push({
+                        id: tid,
+                        languageCode: base,
+                        label: lbl,
+                        url: url,
+                        mimeType: mime.split(';')[0],
+                        contentLength: Number(f.contentLength || 0),
+                        bitrate: Number(f.bitrate || 0),
+                        isDefault: !!at.audioIsDefault
+                    });
+                    var bkey = base || tid;
+                    if (bkey && !seenTrack[bkey]) {
+                        seenTrack[bkey] = true;
+                        tracks.push({
+                            id: tid || bkey,
+                            languageCode: base,
+                            label: lbl,
+                            isDefault: !!at.audioIsDefault || tracks.length === 0
+                        });
+                    }
+                }
+                var video = [];
+                for (var j = 0; j < fm.length; j++) {
+                    var v = fm[j] || {};
+                    if ((v.mimeType || '').indexOf('video/mp4') !== 0) continue;
+                    if (!v.url) continue;
+                    video.push({
+                        itag: Number(v.itag || 0),
+                        qualityLabel: v.qualityLabel || '',
+                        url: v.url,
+                        mimeType: 'video/mp4',
+                        contentLength: Number(v.contentLength || 0)
+                    });
+                }
+                if (audio.length === 0 && video.length === 0) return;
+                var renderer = pr.captions && pr.captions.playerCaptionsTracklistRenderer;
+                var capTracks = (renderer && renderer.audioTracks) || [];
+                if (capTracks.length > 0) {
+                    var defIdx = (typeof renderer.defaultAudioTrackIndex === 'number') ? renderer.defaultAudioTrackIndex : 0;
+                    var named = [];
+                    for (var k = 0; k < capTracks.length; k++) {
+                        var atk = capTracks[k] || {};
+                        var id2 = atk.audioTrackId || atk.id || '';
+                        if (!id2) continue;
+                        var xt2 = phantomXtagsInfo(id2);
+                        var base2 = (xt2.lang || id2.split('.')[0] || '').toLowerCase();
+                        var lbl2 = phantomNameText(atk.displayName) || (meta[base2] && meta[base2].label) || '';
+                        named.push({ id: id2, languageCode: base2, label: lbl2, isDefault: k === defIdx });
+                    }
+                    if (named.length > 0) tracks = named;
+                }
+                var payload = {
+                    videoId: vid,
+                    userAgent: (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '',
+                    tracks: tracks,
+                    audio: audio,
+                    video: video
+                };
+                var json2 = JSON.stringify(payload);
+                if (json2 === lastCapturedMediaKey) return;
+                lastCapturedMediaKey = json2;
+                if (window.PhantomBridge && typeof window.PhantomBridge.onMediaStreams === 'function') {
+                    window.PhantomBridge.onMediaStreams(json2);
+                }
+            } catch(e) {}
+        }
+
+        function reportAudioTracks() {
+            try {
+                if (!player || typeof player.getPlayerResponse !== 'function') return;
+                var pr = player.getPlayerResponse();
+                if (!pr) return;
+                reportCapturedMedia();
+                var audioMeta = collectAudioMeta(pr);
+                if (!pr.captions || !pr.captions.playerCaptionsTracklistRenderer) return;
+                var renderer = pr.captions.playerCaptionsTracklistRenderer;
+                var tracks = renderer.audioTracks || [];
+                if (!tracks || tracks.length === 0) return;
+                var captionTracks = renderer.captionTracks || [];
+                var defaultIdx = (typeof renderer.defaultAudioTrackIndex === 'number') ? renderer.defaultAudioTrackIndex : 0;
+                var out = [];
+                for (var i = 0; i < tracks.length; i++) {
+                    var at = tracks[i] || {};
+                    var id = at.audioTrackId || at.id || '';
+                    if (!id) continue;
+                    var xt3 = phantomXtagsInfo(id);
+                    var label = phantomNameText(at.displayName);
+                    var lang = at.languageCode || xt3.lang || '';
+                    if (!lang && id) {
+                        var pre2 = id.split('.')[0];
+                        if (pre2 && pre2.length <= 8 && /^[A-Za-z]{2,3}/.test(pre2)) lang = pre2;
+                    }
+                    var metaEntry = audioMeta[(lang || '').toLowerCase()] || audioMeta[(xt3.lang || '').toLowerCase()] || audioMeta[(id.split('.')[0] || '').toLowerCase()];
+                    if (!label && metaEntry && metaEntry.label) label = metaEntry.label;
+                    if (!label) {
+                        var idxs = at.captionTrackIndices || [];
+                        if (idxs.length > 0 && captionTracks[idxs[0]]) {
+                            var ct = captionTracks[idxs[0]];
+                            if (ct.name) {
+                                if (ct.name.simpleText) label = ct.name.simpleText;
+                                else if (ct.name.runs) label = ct.name.runs.map(function(r){return r.text || '';}).join('');
+                            }
+                            if (!lang && ct.languageCode) lang = ct.languageCode;
+                        }
+                    }
+                    if (!label) label = lang || id;
+                    out.push({ id: id, label: label, languageCode: lang, isDefault: i === defaultIdx });
+                }
+                if (out.length === 0) return;
+                var json = JSON.stringify(out);
+                if (json === lastAudioTracksJson) return;
+                lastAudioTracksJson = json;
+                if (window.PhantomBridge && typeof window.PhantomBridge.onAudioTracks === 'function') {
+                    window.PhantomBridge.onAudioTracks(json);
+                }
+                lastSentAudioJson = json;
+            } catch(e) {}
+        }
+
+        window.requestAudioTracks = function() {
+            try {
+                lastAudioTracksJson = '';
+                lastSentAudioJson = '';
+                lastCapturedMediaKey = '';
+                reportAudioTracks();
+                var iframe = activeIframe();
+                if (iframe && iframe.contentWindow) {
+                    iframe.contentWindow.postMessage({ type: 'PHANTOM_REQUEST_AUDIO_TRACKS' }, '*');
+                }
+            } catch(e) {}
+        };
+
+        window.setAudioTrack = function(trackId) {
+            try {
+                if (!trackId) return;
+                var iframe = activeIframe();
+                if (iframe && iframe.contentWindow) {
+                    iframe.contentWindow.postMessage({
+                        type: 'PHANTOM_SET_AUDIO_TRACK',
+                        id: String(trackId)
+                    }, '*');
+                }
+            } catch(e) {}
+        };
+"""
+    private const val RAW_ENGINE_HTML_B = """
 
         function sendStoryboard() {
             try {
@@ -744,6 +1079,8 @@ object PlayerWebAssets {
             } else if (event.target && typeof event.target.playVideo === 'function') {
                 event.target.playVideo();
             }
+            reportAudioTracks();
+            setTimeout(reportAudioTracks, 1200);
             if (pendingPreload) {
                 // Preload requests from the short feed waited for the engine: apply them now.
                 var pp = pendingPreload;
@@ -776,7 +1113,10 @@ object PlayerWebAssets {
             }
             if (event.data === 1 && pendingFadeInOnPlay) {
                 pendingFadeInOnPlay = false;
-                startVolumeFade(1.0, 1200);
+                startVolumeFade(1.0, 350);
+            }
+            if (event.data === 1 || event.data === 2 || event.data === 3) {
+                reportAudioTracks();
             }
             if (!isBackgroundMode) {
                 try {
@@ -884,7 +1224,7 @@ object PlayerWebAssets {
                 timeTicker = setInterval(syncTimeSnapshot, keepLightweightTicker ? 2500 : 5000);
                 return;
             }
-            timeTicker = setInterval(syncTimeSnapshot, 500);
+            timeTicker = setInterval(function() { syncTimeSnapshot(); reportAudioTracks(); }, 500);
         }
 
         window.addEventListener('message', function(e) {
@@ -894,6 +1234,25 @@ object PlayerWebAssets {
                 }
                 if (window.PhantomBridge && typeof window.PhantomBridge.onCaptionsAvailable === 'function' && typeof e.data.hasCaptions !== 'undefined') {
                     window.PhantomBridge.onCaptionsAvailable(!!e.data.hasCaptions);
+                }
+            } else if (e.data && e.data.type === 'PHANTOM_AUDIO_TRACKS' && e.data.tracks) {
+                var fixedTracks = e.data.tracks;
+                try {
+                    var tArrFix = (typeof fixedTracks === 'string') ? JSON.parse(fixedTracks) : fixedTracks;
+                    if (tArrFix && tArrFix.length) {
+                        for (var ti = 0; ti < tArrFix.length; ti++) {
+                            var tr = tArrFix[ti] || {};
+                            var xtr = phantomXtagsInfo(tr.id || '');
+                            if (!tr.languageCode && xtr.lang) tr.languageCode = xtr.lang.toLowerCase();
+                            if (!tr.label || tr.label === tr.id || String(tr.label).indexOf(';') >= 0) {
+                                tr.label = tr.languageCode || xtr.lang || '';
+                            }
+                        }
+                        fixedTracks = JSON.stringify(tArrFix);
+                    }
+                } catch(errFix) {}
+                if (window.PhantomBridge && typeof window.PhantomBridge.onAudioTracks === 'function') {
+                    window.PhantomBridge.onAudioTracks(fixedTracks);
                 }
             } else if (e.data && e.data.type === 'PHANTOM_ENDSCREEN_DATA' && e.data.items) {
                 if (window.PhantomBridge && typeof window.PhantomBridge.onEndscreenData === 'function') {
@@ -941,6 +1300,8 @@ object PlayerWebAssets {
                 }
                 cancelAudioFade();
                 sleepFadeFactor = 1.0;
+                lastAudioTracksJson = '';
+                lastCapturedMediaKey = '';
                 activeVideoId = videoId;
                 lastReportedYtState = -999;
                 desiredPlayState = null;
@@ -971,6 +1332,9 @@ object PlayerWebAssets {
                 ensureHostAudioFull();
                 startTimeTicker();
                 setTimeout(sendStoryboard, 1500);
+                setTimeout(reportAudioTracks, 900);
+                setTimeout(reportAudioTracks, 2200);
+                setTimeout(reportAudioTracks, 4000);
             } catch(e) {
                 pendingVideoId = videoId;
                 pendingStartSeconds = startSec || 0;
@@ -1037,7 +1401,7 @@ object PlayerWebAssets {
                 }
                 if (pState === 1) {
                     pendingFadeInOnPlay = false;
-                    startVolumeFade(1.0, 1200);
+                    startVolumeFade(1.0, 350);
                 } else {
                     pendingFadeInOnPlay = true;
                 }
@@ -1304,6 +1668,7 @@ object PlayerWebAssets {
 </body>
 </html>
 """
+    private val RAW_ENGINE_HTML = RAW_ENGINE_HTML_A + RAW_ENGINE_HTML_B
 
     private const val RAW_CSS_RULES = """
 /* 0. Force full-bleed responsive video container & stream across portrait and landscape fullscreen */
@@ -1891,6 +2256,46 @@ a[href*="youtube.com/watch"] {
                 try { if (typeof p.setPlaybackQualityRange === 'function') p.setPlaybackQualityRange(q, q); } catch(err) {}
                 try { if (typeof p.setPlaybackQuality === 'function') p.setPlaybackQuality(q); } catch(err) {}
             }
+        } else if (e.data && e.data.type === 'PHANTOM_SET_AUDIO_TRACK') {
+            try {
+                var trackId = e.data.id || '';
+                var applyTrack = function(attempt) {
+                    try {
+                        var p = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+                        if (!p || typeof p.setAudioTrack !== 'function') {
+                            if (attempt < 8) setTimeout(function(){ applyTrack(attempt + 1); }, 400);
+                            return;
+                        }
+                        var list = (typeof p.getAvailableAudioTracks === 'function') ? p.getAvailableAudioTracks() : null;
+                        var target = null;
+                        if (list && list.length) {
+                            for (var i = 0; i < list.length; i++) {
+                                var t = list[i];
+                                var tid = t ? (t.audioTrackId || t.id || t.trackId || '') : '';
+                                if (tid === trackId) { target = t; break; }
+                            }
+                            if (!target && trackId) {
+                                var tidPre = (String(trackId).indexOf(';') >= 0) ? '' : trackId.split('.')[0];
+                                var wantLang = tidPre.toLowerCase().split('-')[0];
+                                for (var j = 0; j < list.length && wantLang; j++) {
+                                    var t2 = list[j];
+                                    var l2 = t2 ? (t2.languageCode || (t2.language && t2.language.languageCode) || '') : '';
+                                    if (l2 && l2.toLowerCase().split('-')[0] === wantLang) { target = t2; break; }
+                                }
+                            }
+                        }
+                        if (target) {
+                            p.setAudioTrack(target);
+                            setTimeout(reportIframeAudioTracks, 350);
+                            return;
+                        }
+                        if (attempt < 8) setTimeout(function(){ applyTrack(attempt + 1); }, 450);
+                    } catch(err) {
+                        if (attempt < 8) setTimeout(function(){ applyTrack(attempt + 1); }, 450);
+                    }
+                };
+                if (trackId) applyTrack(0);
+            } catch(err) {}
         } else if (e.data && e.data.type === 'PHANTOM_SET_CAPTIONS') {
             try {
                 var isEnabled = !!e.data.enabled;
@@ -2001,9 +2406,16 @@ a[href*="youtube.com/watch"] {
             if (isIframeBackground && !isIframeMediaActive) {
                 clearBgRafTimers();
             }
+        } else if (e.data && e.data.type === 'PHANTOM_REQUEST_AUDIO_TRACKS') {
+            lastIframeAudioKey = '';
+            
+                lastIframeAudioKey = '';
+                lastSentIframeAudioKey = '';
+                reportIframeAudioTracks();
         } else if (e.data && e.data.type === 'PHANTOM_CLEAN') {
             if (!isIframeBackground) {
                 clean();
+                reportIframeAudioTracks();
             }
         } else if (e.data && e.data.type === 'PHANTOM_SET_BACKGROUND_MODE') {
             try {
@@ -2048,8 +2460,48 @@ a[href*="youtube.com/watch"] {
         }
     });
 
+    var lastIframeAudioKey = '';
+    var lastSentIframeAudioKey = '';
+    function reportIframeAudioTracks() {
+        try {
+            var p = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+            if (!p || typeof p.getAvailableAudioTracks !== 'function') return;
+            var list = p.getAvailableAudioTracks();
+            if (!list || !list.length) return;
+            var curId = '';
+            try {
+                var cur = (typeof p.getAudioTrack === 'function') ? p.getAudioTrack() : null;
+                if (cur) curId = cur.audioTrackId || cur.id || cur.trackId || '';
+            } catch(err) {}
+            var out = [];
+            for (var i = 0; i < list.length; i++) {
+                var t = list[i] || {};
+                var tid = t.audioTrackId || t.id || t.trackId || '';
+                if (!tid) continue;
+                var label = '';
+                var dn = t.displayName || t.name;
+                if (dn) {
+                    if (typeof dn === 'string') label = dn;
+                    else if (dn.simpleText) label = dn.simpleText;
+                    else if (dn.runs) label = dn.runs.map(function(r){ return r.text || ''; }).join('');
+                }
+                var lang = t.languageCode || (t.language && t.language.languageCode) || '';
+                if (!lang && tid) { var pre = tid.split('.')[0]; if (pre && pre.length <= 8) lang = pre; }
+                if (!label) label = lang || tid;
+                out.push({ id: tid, label: label, languageCode: lang, isDefault: curId ? (tid === curId) : i === 0 });
+            }
+            if (!out.length) return;
+            var json = JSON.stringify(out);
+            if (json === lastIframeAudioKey) return;
+            lastIframeAudioKey = json;
+            window.parent.postMessage({ type: 'PHANTOM_AUDIO_TRACKS', tracks: json }, '*');
+            lastSentIframeAudioKey = json;
+        } catch(e) {}
+    }
+
     var lastQualityReportKey = '';
     function reportIframeQuality() {
+        reportIframeAudioTracks();
         try {
             var p = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
             if (p) {

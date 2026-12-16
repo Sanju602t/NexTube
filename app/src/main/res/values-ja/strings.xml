@@ -134,7 +134,7 @@
     <string name="action_download">ダウンロード</string>
     <string name="action_downloaded">ダウンロード済み</string>
     <string name="download_sheet_title">オフラインメディアをダウンロード</string>
-    <string name="download_audio_tab">音楽オーディオ (MP3)</string>
+    <string name="download_audio_tab">音楽オーディオ (M4A)</string>
     <string name="download_video_tab">動画 (MP4)</string>
     <string name="download_storage_note">MP3/MP4をダウンロードして、いつでもオフライン再生を楽しめます</string>
     <string name="settings_section_downloads">メディアダウンロード</string>
@@ -199,6 +199,7 @@
 
     <!-- Player Controls & Notices -->
     <string name="player_minimize">プレーヤーを最小化</string>
+    <string name="player_audio_language">Audio language</string>
     <string name="player_captions_on">字幕を有効化</string>
     <string name="player_captions_off">字幕を無効化</string>
     <string name="player_captions_turn_on">字幕をオン</string>
@@ -243,7 +244,7 @@
     <!-- Downloads Screen & Actions -->
     <string name="downloads_search_hint">曲や動画を検索...</string>
     <string name="downloads_filter_all">すべて (%1$s)</string>
-    <string name="downloads_filter_audio">音楽 MP3 (%1$s)</string>
+    <string name="downloads_filter_audio">音楽 M4A (%1$s)</string>
     <string name="downloads_filter_video">動画 MP4 (%1$s)</string>
     <string name="downloads_play_all_count">すべて再生 (%1$s)</string>
     <string name="downloads_shuffle_on">シャッフルを有効化</string>
@@ -277,7 +278,7 @@
     <string name="download_error_general">メディアファイルのダウンロードに失敗しました</string>
     <string name="download_error_convert">動画変換の処理に失敗しました</string>
     <string name="download_prep_title">%1$sを準備中...</string>
-    <string name="download_prep_connecting">変換サーバーに接続中...</string>
+    <string name="download_prep_connecting">Finding the best stream on this device...</string>
     <string name="download_progress_title">%1$sをダウンロード中</string>
     <string name="download_progress_bg_note">バックグラウンドで実行中</string>
     <string name="download_success_title">ダウンロードが正常に保存されました</string>
@@ -388,9 +389,9 @@
     <string name="sponsor_category_outro">アウトロ</string>
     <string name="sponsor_category_selfpromo">自己宣伝</string>
     <string name="sponsor_category_interaction">高評価・登録のお願い</string>
-    <string name="download_desc_mp3_320">MP3 • 最高スタジオ音質</string>
-    <string name="download_desc_mp3_256">MP3 • 高音質</string>
-    <string name="download_desc_mp3_128">MP3 • 標準・省容量</string>
+    <string name="download_desc_mp3_320">M4A • 最高スタジオ音質</string>
+    <string name="download_desc_mp3_256">M4A • 高音質</string>
+    <string name="download_desc_mp3_128">M4A • 標準・省容量</string>
     <string name="download_desc_mp4_1080">MP4 • 高解像度 1080p</string>
     <string name="download_desc_mp4_720">MP4 • クリアな解像度 720p</string>
     <string name="download_desc_mp4_360">MP4 • データ節約 360p</string>
@@ -412,6 +413,7 @@
     <string name="player_current_chapter">チャプター</string>
     <string name="search_filter_all">すべて</string>
     <string name="search_filter_video">動画</string>
+    <string name="search_filter_audio">音声</string>
     <string name="search_filter_channel">チャンネル</string>
     <string name="search_filter_playlist">再生リスト</string>
     <string name="search_filter_upload_date">アップロード日</string>
@@ -492,4 +494,8 @@
     <string name="settings_shorts_preload">次の動画を先読み</string>
     <string name="settings_shorts_preload_desc">スワイプする前に次のショートを読み込みます</string>
     <string name="settings_shorts_preload_count">%1$d 本</string>
+    <string name="settings_preferred_audio_language">Preferred Audio Language</string>
+    <string name="settings_preferred_audio_language_desc">For videos with many languages</string>
+    <string name="download_audio_language_title">Audio Language</string>
+    <string name="download_audio_language_loading">Checking languages…</string>
 </resources>

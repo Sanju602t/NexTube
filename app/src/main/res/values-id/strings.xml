@@ -134,7 +134,7 @@
     <string name="action_download">Download</string>
     <string name="action_downloaded">Terunduh</string>
     <string name="download_sheet_title">Unduh Media Offline</string>
-    <string name="download_audio_tab">Audio Musik (MP3)</string>
+    <string name="download_audio_tab">Audio Musik (M4A)</string>
     <string name="download_video_tab">Video (MP4)</string>
     <string name="download_storage_note">Download MP3/MP4 &amp; nikmati pemutaran offline kapan saja</string>
     <string name="settings_section_downloads">Unduhan Media</string>
@@ -275,9 +275,9 @@
     <string name="download_prep_toast">Menyiapkan unduhan %1$s...</string>
     <string name="download_saved_toast">Tersimpan di %1$s</string>
     <string name="download_error_general">Gagal mengunduh file media</string>
-    <string name="download_error_convert">Gagal memproses konversi video</string>
+    <string name="download_error_convert">Gagal menyiapkan unduhan ini. Coba lagi.</string>
     <string name="download_prep_title">Menyiapkan %1$s...</string>
-    <string name="download_prep_connecting">Menghubungkan ke server konversi media...</string>
+    <string name="download_prep_connecting">Finding the best stream on this device...</string>
     <string name="download_progress_title">Mengunduh %1$s</string>
     <string name="download_progress_bg_note">Berjalan di latar belakang</string>
     <string name="download_success_title">Unduhan Berhasil Disimpan!</string>
@@ -388,9 +388,9 @@
     <string name="sponsor_category_outro">Outro</string>
     <string name="sponsor_category_selfpromo">Promo</string>
     <string name="sponsor_category_interaction">Interaksi</string>
-    <string name="download_desc_mp3_320">MP3 • Kualitas Studio Terbaik</string>
-    <string name="download_desc_mp3_256">MP3 • Kualitas Tinggi</string>
-    <string name="download_desc_mp3_128">MP3 • Standar Hemat Memori</string>
+    <string name="download_desc_mp3_320">M4A • Kualitas Studio Terbaik</string>
+    <string name="download_desc_mp3_256">M4A • Kualitas Tinggi</string>
+    <string name="download_desc_mp3_128">M4A • Standar Hemat Memori</string>
     <string name="download_desc_mp4_1080">MP4 • Resolusi Tinggi 1080p</string>
     <string name="download_desc_mp4_720">MP4 • Resolusi Jernih 720p</string>
     <string name="download_desc_mp4_360">MP4 • Standar Hemat Kuota</string>
@@ -412,6 +412,7 @@
     <string name="player_current_chapter">Bab</string>
     <string name="search_filter_all">Semua</string>
     <string name="search_filter_video">Video</string>
+    <string name="search_filter_audio">Audio</string>
     <string name="search_filter_channel">Channel</string>
     <string name="search_filter_playlist">Playlist</string>
     <string name="search_filter_upload_date">Tanggal Upload</string>
@@ -492,4 +493,8 @@
     <string name="settings_shorts_preload">Pramuat video berikutnya</string>
     <string name="settings_shorts_preload_desc">Muat short berikutnya sebelum digeser</string>
     <string name="settings_shorts_preload_count">%1$d video</string>
+    <string name="settings_preferred_audio_language">Preferred Audio Language</string>
+    <string name="settings_preferred_audio_language_desc">For videos with many languages</string>
+    <string name="download_audio_language_title">Audio Language</string>
+    <string name="download_audio_language_loading">Checking languages…</string>
 </resources>

@@ -19,6 +19,7 @@ import androidx.core.content.FileProvider
 import com.phantom.tube.PhantomApp
 import com.phantom.tube.R
 import com.phantom.tube.core.config.PhantomConfig
+import com.phantom.tube.core.network.HttpCacheControl
 import com.phantom.tube.core.network.HttpRequest
 import com.phantom.tube.core.network.HttpResponse
 import com.phantom.tube.core.network.HttpResponseBody
@@ -40,6 +41,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -66,7 +69,9 @@ object PhantomDownloader {
         val video: VideoItem,
         val quality: AvailableQuality,
         val appContext: Context,
-        val repository: PhantomRepository
+        val repository: PhantomRepository,
+        val audioLanguage: String = "",
+        val audioLanguageLabel: String = ""
     ) {
         val videoId: String = video.id
         @Volatile var formatLabel: String = if (quality.formatType == "audio") "M4A" else "MP4"
@@ -178,13 +183,15 @@ object PhantomDownloader {
         context: Context,
         video: VideoItem,
         quality: AvailableQuality,
-        repository: PhantomRepository
+        repository: PhantomRepository,
+        audioLanguage: String = "",
+        audioLanguageLabel: String = ""
     ) {
         val videoId = video.id
         val appContext = context.applicationContext
         if (jobs[videoId]?.isActive == true) return
 
-        val runtime = DownloadRuntime(video, quality, appContext, repository)
+        val runtime = DownloadRuntime(video, quality, appContext, repository, audioLanguage, audioLanguageLabel)
         runtime.notificationId = (System.currentTimeMillis() % 100000).toInt() + (videoId.hashCode() and 0xFF)
         runtimes[videoId] = runtime
         publishState(runtime, DownloadState.Converting(quality.label))
@@ -199,7 +206,7 @@ object PhantomDownloader {
                     ).show()
                 }
 
-                val convertResult = PhantomDownloadEngine.convertMedia(videoId, quality, appContext)
+                val convertResult = PhantomDownloadEngine.convertMedia(videoId, quality, appContext, runtime.audioLanguage)
                 if (runtime.cancelled) {
                     return@launch
                 }
@@ -216,7 +223,7 @@ object PhantomDownloader {
                     publishState(
                         runtime,
                         DownloadState.Downloading(
-                            qualityLabel = quality.label,
+                            qualityLabel = if (audioLanguageLabel.isNotBlank()) "${quality.label} • $audioLanguageLabel" else quality.label,
                             percent = 0,
                             bytesDownloaded = 0L,
                             totalBytes = runtime.contentLength
@@ -281,8 +288,11 @@ object PhantomDownloader {
         jobs[videoId] = job
     }
 
+    // Downloads use a plain HttpURLConnection client: the shared client rewrites
+    // Accept-Encoding to gzip and caches responses, which breaks Range downloads
+    // from googlevideo (wrong length / truncated stream).
     private val httpClient: PhantomHttpClient by lazy {
-        (PhantomApp.sharedClientInstance?.newBuilder() ?: PhantomHttpClient.Builder())
+        PhantomHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -435,36 +445,45 @@ object PhantomDownloader {
                 var response: HttpResponse? = null
                 try {
                     val offset = runtime.resumeOffset
-                    val requestBuilder = HttpRequest.Builder().url(runtime.url).apply {
-                        if (runtime.directUserAgent.isNotBlank()) {
-                            // googlevideo URLs only work with the same client UA that resolved them.
-                            header("User-Agent", runtime.directUserAgent)
+                    val isDirect = runtime.directUserAgent.isNotBlank()
+                    // Native transfer: HttpURLConnection with useCaches=false so the
+                    // global HttpResponseCache can never serve a stale/partial body,
+                    // and identity encoding so googlevideo bytes stay untouched.
+                    val dlConn = (URL(runtime.url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 30000
+                        readTimeout = 60000
+                        instanceFollowRedirects = true
+                        useCaches = false
+                        setRequestProperty("Cache-Control", "no-cache, no-store")
+                        setRequestProperty("Pragma", "no-cache")
+                        if (isDirect) {
+                            setRequestProperty("User-Agent", runtime.directUserAgent)
+                            setRequestProperty("Range", "bytes=$offset-")
+                            setRequestProperty("Accept-Encoding", "identity")
                         } else {
-                            header("Referer", referer)
-                            header("User-Agent", userAgent)
+                            setRequestProperty("Referer", referer)
+                            setRequestProperty("User-Agent", userAgent)
+                            setRequestProperty("Accept-Encoding", "identity")
+                            if (offset > 0) setRequestProperty("Range", "bytes=$offset-")
                         }
-                        if (offset > 0) header("Range", "bytes=$offset-")
                     }
-                    response = httpClient.newCall(requestBuilder.build()).execute()
-
-                    if (!response.isSuccessful) {
-                        try {
-                            response.close()
-                        } catch (_: Exception) {
-                        }
+                    val respCode = dlConn.responseCode
+                    if (respCode !in 200..299) {
+                        try { dlConn.disconnect() } catch (_: Exception) {}
                         throw Exception(context.getString(R.string.download_error_general))
                     }
-
-                    val contentTypeHeader = response.headers
-                        .firstOrNull { it.first.equals("Content-Type", ignoreCase = true) }
-                        ?.second
-                        .orEmpty()
-                    val body = response.body
-                    if (body == null || contentTypeHeader.contains("text/html", ignoreCase = true)) {
+                    val contentTypeHeader = dlConn.contentType.orEmpty()
+                    if (contentTypeHeader.contains("text/html", ignoreCase = true)) {
+                        try { dlConn.disconnect() } catch (_: Exception) {}
                         throw Exception(context.getString(R.string.download_error_general))
                     }
-
-                    val supportsResume = response.code == 206
+                    val body = HttpResponseBody(
+                        streamProvider = { dlConn.inputStream },
+                        length = dlConn.contentLengthLong,
+                        onClose = { try { dlConn.disconnect() } catch (_: Exception) {} }
+                    )
+                    // Keep `response` null: cleanup below uses body.close()/disconnect via onClose.
+                    val supportsResume = respCode == 206
                     val baseOffset = if (offset > 0 && supportsResume) offset else 0L
                     if (offset > 0 && !supportsResume) {
                         // Server ignored the range: start this file again from zero.
@@ -555,6 +574,21 @@ object PhantomDownloader {
                             throw SecurityException(context.getString(R.string.download_storage_permission_denied))
                         }
 
+                        // Native fetch: identity encoding, no gzip rewriting, no cache.
+                        val dlConn = (URL(runtime.url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 30000
+                            readTimeout = 60000
+                            instanceFollowRedirects = true
+                            useCaches = false
+                            setRequestProperty("User-Agent", runtime.directUserAgent.ifBlank { userAgent })
+                            setRequestProperty("Accept-Encoding", "identity")
+                            if (baseOffset > 0) setRequestProperty("Range", "bytes=$baseOffset-")
+                        }
+                        val connCode = dlConn.responseCode
+                        if (connCode !in 200..299) {
+                            dlConn.disconnect()
+                            throw Exception(context.getString(R.string.download_error_general))
+                        }
                         val baseDir = Environment.getExternalStoragePublicDirectory(
                             if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_DOWNLOADS
                         )
@@ -566,9 +600,14 @@ object PhantomDownloader {
                         runtime.displayPath = targetFile.absolutePath
 
                         val outputStream = FileOutputStream(targetFile, baseOffset > 0)
+                        val legacyBody = HttpResponseBody(
+                            streamProvider = { dlConn.inputStream },
+                            length = dlConn.contentLengthLong,
+                            onClose = { try { dlConn.disconnect() } catch (_: Exception) {} }
+                        )
                         val totalRead = copyToOutput(
                             runtime = runtime,
-                            body = body,
+                            body = legacyBody,
                             outputStream = outputStream,
                             startOffset = baseOffset,
                             totalBytes = totalBytes,
@@ -577,6 +616,7 @@ object PhantomDownloader {
                             }
                         )
 
+                        try { dlConn.disconnect() } catch (_: Exception) {}
                         if (totalRead <= 0L || (totalBytes > 0L && totalRead < totalBytes) ||
                             !targetFile.exists() || targetFile.length() <= 0L
                         ) {
@@ -615,6 +655,17 @@ object PhantomDownloader {
                     }
                     lastError = e
                     if (attempt < 3) {
+                        // googlevideo URLs expire quickly: get a fresh signed URL
+                        // for the next attempt instead of reusing the dead one.
+                        val fresh = PhantomDownloadEngine.convertMedia(
+                            runtime.video.id, runtime.quality, runtime.appContext, runtime.audioLanguage
+                        ).getOrNull()
+                        if (fresh != null) {
+                            runtime.url = fresh.url
+                            runtime.directUserAgent = fresh.userAgent
+                            if (fresh.contentLength > 0) runtime.contentLength = fresh.contentLength
+                            if (runtime.mimeType.isBlank()) runtime.mimeType = fresh.mimeType
+                        }
                         delay(1000)
                         continue
                     }

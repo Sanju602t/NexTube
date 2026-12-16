@@ -84,6 +84,10 @@ import com.phantom.tube.core.theme.TextPrimary
 import com.phantom.tube.core.theme.TextSecondary
 import com.phantom.tube.core.theme.YouTubeDark
 import com.phantom.tube.core.theme.YouTubeRed
+import com.phantom.tube.core.theme.SubscribeActiveBg
+import com.phantom.tube.core.theme.SubscribeActiveText
+import com.phantom.tube.core.theme.SubscribeBg
+import com.phantom.tube.core.theme.SubscribeText
 import com.phantom.tube.core.theme.YouTubeSurface
 import com.phantom.tube.core.theme.phantomGlassSheet
 import com.phantom.tube.core.theme.phantomGlassSurface
@@ -387,12 +391,12 @@ fun ChannelHeaderSection(
         Spacer(modifier = Modifier.height(10.dp))
 
         val subBgColor by animateColorAsState(
-            targetValue = if (isSubscribed) GlassSurface else TextPrimary,
+            targetValue = if (isSubscribed) SubscribeActiveBg else SubscribeBg,
             animationSpec = IosSpringSpecs.ColorFade,
             label = "sub_btn_bg"
         )
         val subTextColor by animateColorAsState(
-            targetValue = if (isSubscribed) TextPrimary else YouTubeDark,
+            targetValue = if (isSubscribed) SubscribeActiveText else SubscribeText,
             animationSpec = IosSpringSpecs.ColorFade,
             label = "sub_btn_txt"
         )

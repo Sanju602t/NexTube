@@ -432,6 +432,7 @@ fun HomeScreen(
             },
             onSearchClick = onSearchClick,
             onSettingsClick = onSettingsClick,
+            onBrandClick = { feedState.reselectTick++ },
             isVisible = isTopBarVisible
         )
 

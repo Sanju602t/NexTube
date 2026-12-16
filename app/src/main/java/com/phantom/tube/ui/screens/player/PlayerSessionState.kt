@@ -121,6 +121,7 @@ class PlayerSessionState(
     var isLoadingQueue by mutableStateOf(false)
 
     var showSettingsSheet by mutableStateOf(false)
+    var settingsOpenAtAudioPage by mutableStateOf(false)
     var isLoopEnabled by mutableStateOf(false)
     var isAutoplayNext by mutableStateOf(true)
     var isAudioOnly by mutableStateOf(false)
@@ -213,6 +214,27 @@ class PlayerSessionState(
     var isZoomToFill by mutableStateOf(false)
     var isCaptionsEnabled by mutableStateOf(false)
     var hasCaptions by mutableStateOf(false)
+    private var currentSelectedAudioTrackId: String = ""
+    private var appliedAudioTrackVideoId: String = ""
+    private var enrichedAudioLangVideoId: String = ""
+
+    fun openSettingsForAudio() {
+        settingsOpenAtAudioPage = true
+        controller.requestAudioTracks()
+        showSettingsSheet = true
+    }
+
+    fun selectAudioTrack(trackId: String) {
+        currentSelectedAudioTrackId = trackId
+        appliedAudioTrackVideoId = currentVideo.id
+        playerState = playerState.copy(
+            currentAudioTrackId = trackId,
+            availableAudioTracks = playerState.availableAudioTracks.map {
+                if (it.id == trackId) it.copy(isDefault = true) else it.copy(isDefault = false)
+            }
+        )
+        controller.setAudioTrack(trackId)
+    }
     var isQualityMenuExpanded by mutableStateOf(false)
 
     var dragOffsetY by mutableFloatStateOf(0f)
@@ -563,6 +585,21 @@ class PlayerSessionState(
                         }
                         if (appliedDefaultsVideoId != currentVideo.id) {
                             appliedDefaultsVideoId = currentVideo.id
+                            appliedAudioTrackVideoId = ""
+                            playerState = playerState.copy(
+                                availableAudioTracks = emptyList(),
+                                currentAudioTrackId = ""
+                            )
+                            // Re-ask the player for this video's audio tracks (reopen/replay bug).
+                            runOnMain {
+                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                    controller.requestAudioTracks()
+                                    kotlinx.coroutines.delay(900)
+                                    controller.requestAudioTracks()
+                                    kotlinx.coroutines.delay(1400)
+                                    controller.requestAudioTracks()
+                                }
+                            }
                             controller.setCaptionsEnabled(isCaptionsEnabled)
                             val targetSpeed = playerState.playbackSpeed
                             if (targetSpeed != 1.0f) {
@@ -874,6 +911,120 @@ class PlayerSessionState(
         onCaptionsAvailableCallback = { available ->
             runOnMain {
                 hasCaptions = available
+            }
+        },
+        onMediaStreamsCallback = { json ->
+            com.phantom.tube.data.innertube.CapturedMedia.put(json)
+        },
+        onAudioTracksCallback = { tracksJson ->
+            try {
+                val arr = org.json.JSONArray(tracksJson)
+                val capturedVideoId = currentVideo.id
+                val tracks = mutableListOf<com.phantom.tube.player.AudioTrackOption>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id")
+                    if (id.isBlank()) continue
+                    val rawLabel = obj.optString("label")
+                    val langCode = obj.optString("languageCode")
+                    val capturedLabel = com.phantom.tube.data.innertube.CapturedMedia.labelForKey(capturedVideoId, id, langCode)
+                    tracks.add(
+                        com.phantom.tube.player.AudioTrackOption(
+                            id = id,
+                            label = com.phantom.tube.player.audioTrackDisplayName(capturedLabel ?: rawLabel, langCode),
+                            languageCode = langCode,
+                            isDefault = obj.optBoolean("isDefault", false)
+                        )
+                    )
+                }
+                runOnMain {
+                    if (tracks.isEmpty()) return@runOnMain
+                    val selectedExists = currentSelectedAudioTrackId.isNotBlank() &&
+                        tracks.any { it.id == currentSelectedAudioTrackId }
+                    // Auto-pick the preferred language (Settings, default Hindi) once per
+                    // video when this video offers it; user can still change manually after.
+                    val prefCode = try {
+                        repository.preferences?.preferredAudioLanguage?.value?.lowercase()
+                    } catch (_: Exception) { null } ?: "hi"
+                    fun matchesPreferred(t: com.phantom.tube.player.AudioTrackOption): Boolean {
+                        val code = t.languageCode.lowercase()
+                        val lab = t.label.lowercase()
+                        val idBase = t.id.substringBefore('.').lowercase()
+                        return (prefCode.isNotBlank() && (code == prefCode || code.startsWith("$prefCode-") || code.startsWith("${prefCode}_") ||
+                            idBase == prefCode || idBase.startsWith("$prefCode-"))) ||
+                            lab.contains(prefCode) ||
+                            (prefCode == "hi" && (lab.contains("hindi") || code == "hin" || idBase == "hi" || idBase == "hin")) ||
+                            (prefCode == "en" && (lab.contains("english") || code == "eng"))
+                    }
+                    val hindiTrack = tracks.firstOrNull { matchesPreferred(it) }
+                    val chosen = when {
+                        selectedExists -> currentSelectedAudioTrackId
+                        hindiTrack != null -> hindiTrack.id
+                        else -> (tracks.firstOrNull { it.isDefault } ?: tracks.first()).id
+                    }
+                    playerState = playerState.copy(
+                        availableAudioTracks = tracks.map {
+                            it.copy(isDefault = it.id == chosen)
+                        },
+                        currentAudioTrackId = chosen
+                    )
+                    if (!selectedExists && hindiTrack != null && appliedAudioTrackVideoId != currentVideo.id) {
+                        currentSelectedAudioTrackId = hindiTrack.id
+                        appliedAudioTrackVideoId = currentVideo.id
+                        controller.setAudioTrack(hindiTrack.id)
+                        // Patahot: iframe early ho to setAudioTrack miss ho sakta hai.
+                        // 1.2s + 2.5s par ek baar aur bhejo (sirf isi video ke liye).
+                        runOnMain {
+                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                kotlinx.coroutines.delay(1200)
+                                if (appliedAudioTrackVideoId == currentVideo.id && currentSelectedAudioTrackId == hindiTrack.id) {
+                                    controller.setAudioTrack(hindiTrack.id)
+                                }
+                                kotlinx.coroutines.delay(1500)
+                                if (appliedAudioTrackVideoId == currentVideo.id && currentSelectedAudioTrackId == hindiTrack.id) {
+                                    controller.setAudioTrack(hindiTrack.id)
+                                }
+                            }
+                        }
+                    } else if (selectedExists && appliedAudioTrackVideoId != currentVideo.id) {
+                        appliedAudioTrackVideoId = currentVideo.id
+                        controller.setAudioTrack(currentSelectedAudioTrackId)
+                    }
+                    // Fill real audio language names from InnerTube once per video if any
+                    // track still has a code-like name.
+                    if (enrichedAudioLangVideoId != currentVideo.id) {
+                        enrichedAudioLangVideoId = currentVideo.id
+                        val vidForNames = currentVideo.id
+                        scope.launch {
+                            val opts = try {
+                                com.phantom.tube.data.download.PhantomDownloadEngine.listAudioLanguages(vidForNames)
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                            if (opts.isNotEmpty()) {
+                                runOnMain {
+                                    if (currentVideo.id == vidForNames && playerState.availableAudioTracks.isNotEmpty()) {
+                                        playerState = playerState.copy(
+                                            availableAudioTracks = playerState.availableAudioTracks.map { t ->
+                                                val base = t.id.substringBefore('.').lowercase().substringBefore('-').substringBefore('_')
+                                                val tBase = t.languageCode.lowercase().substringBefore('-').substringBefore('_')
+                                                val opt = opts.firstOrNull {
+                                                    val oBase = it.languageCode.lowercase().substringBefore('-').substringBefore('_')
+                                                    oBase == base || (tBase.isNotBlank() && oBase == tBase) ||
+                                                        it.languageCode.equals(t.languageCode, ignoreCase = true)
+                                                }
+                                                if (opt != null && opt.label.isNotBlank()) {
+                                                    t.copy(label = com.phantom.tube.player.audioTrackDisplayName(opt.label, t.languageCode))
+                                                } else t
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
             }
         },
         onEndscreenDataCallback = { itemsJson ->

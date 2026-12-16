@@ -90,12 +90,12 @@ fun PlayerScrubberControls(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color(0x99000000))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = "$formattedCurrent / $formattedDuration",
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -105,8 +105,8 @@ fun PlayerScrubberControls(
                 contentDescription = stringResource(
                     if (isFullscreen) R.string.player_exit_fullscreen else R.string.player_fullscreen
                 ),
-                size = 48.dp,
-                iconSize = 20.dp,
+                size = 38.dp,
+                iconSize = 18.dp,
                 tint = PlayerChromeIcon,
                 onClick = onToggleFullscreen
             )
@@ -118,7 +118,7 @@ fun PlayerScrubberControls(
             showThumb = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(22.dp),
+                .height(18.dp),
             onSeek = onSeek,
             onScrubbing = onScrubbing
         )

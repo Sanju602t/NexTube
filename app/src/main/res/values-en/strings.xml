@@ -134,7 +134,7 @@
     <string name="action_download">Download</string>
     <string name="action_downloaded">Downloaded</string>
     <string name="download_sheet_title">Download Offline Media</string>
-    <string name="download_audio_tab">Music Audio (MP3)</string>
+    <string name="download_audio_tab">Music Audio (M4A)</string>
     <string name="download_video_tab">Video (MP4)</string>
     <string name="download_storage_note">Download MP3/MP4 &amp; enjoy offline playback anytime</string>
     <string name="settings_section_downloads">Media Downloads</string>
@@ -199,6 +199,7 @@
 
     <!-- Player Controls & Notices -->
     <string name="player_minimize">Minimize Player</string>
+    <string name="player_audio_language">Audio language</string>
     <string name="player_captions_on">Captions enabled</string>
     <string name="player_captions_off">Captions disabled</string>
     <string name="player_captions_turn_on">Turn on captions</string>
@@ -243,7 +244,7 @@
     <!-- Downloads Screen & Actions -->
     <string name="downloads_search_hint">Search songs or videos...</string>
     <string name="downloads_filter_all">All (%1$s)</string>
-    <string name="downloads_filter_audio">MP3 Audio (%1$s)</string>
+    <string name="downloads_filter_audio">M4A Audio (%1$s)</string>
     <string name="downloads_filter_video">MP4 Video (%1$s)</string>
     <string name="downloads_play_all_count">Play All (%1$s)</string>
     <string name="downloads_shuffle_on">Shuffle enabled</string>
@@ -277,7 +278,7 @@
     <string name="download_error_general">Failed to download media file</string>
     <string name="download_error_convert">Failed to process video conversion</string>
     <string name="download_prep_title">Preparing %1$s...</string>
-    <string name="download_prep_connecting">Connecting to media conversion server...</string>
+    <string name="download_prep_connecting">Finding the best stream on this device...</string>
     <string name="download_progress_title">Downloading %1$s</string>
     <string name="download_progress_bg_note">Running in background</string>
     <string name="download_success_title">Download Saved Successfully!</string>
@@ -388,9 +389,9 @@
     <string name="sponsor_category_outro">Outro</string>
     <string name="sponsor_category_selfpromo">Promo</string>
     <string name="sponsor_category_interaction">Interaction</string>
-    <string name="download_desc_mp3_320">MP3 • Best Studio Quality</string>
-    <string name="download_desc_mp3_256">MP3 • High Quality</string>
-    <string name="download_desc_mp3_128">MP3 • Standard Compact Size</string>
+    <string name="download_desc_mp3_320">M4A • Best Studio Quality</string>
+    <string name="download_desc_mp3_256">M4A • High Quality</string>
+    <string name="download_desc_mp3_128">M4A • Standard Compact Size</string>
     <string name="download_desc_mp4_1080">MP4 • High Resolution 1080p</string>
     <string name="download_desc_mp4_720">MP4 • Clear Resolution 720p</string>
     <string name="download_desc_mp4_360">MP4 • Data Saver 360p</string>
@@ -412,6 +413,7 @@
     <string name="player_current_chapter">Chapter</string>
     <string name="search_filter_all">All</string>
     <string name="search_filter_video">Videos</string>
+    <string name="search_filter_audio">Audio</string>
     <string name="search_filter_channel">Channels</string>
     <string name="search_filter_playlist">Playlists</string>
     <string name="search_filter_upload_date">Upload Date</string>
@@ -492,4 +494,8 @@
     <string name="settings_shorts_preload">Preload next videos</string>
     <string name="settings_shorts_preload_desc">Load the next shorts before you swipe</string>
     <string name="settings_shorts_preload_count">%1$d videos</string>
+    <string name="settings_preferred_audio_language">Preferred Audio Language</string>
+    <string name="settings_preferred_audio_language_desc">For videos with many languages</string>
+    <string name="download_audio_language_title">Audio Language</string>
+    <string name="download_audio_language_loading">Checking languages…</string>
 </resources>

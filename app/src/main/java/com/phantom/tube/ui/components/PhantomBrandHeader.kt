@@ -7,6 +7,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,7 +77,8 @@ private const val EMBLEM_GRID_SIZE = 108f
 @Composable
 fun PhantomBrandHeader(
     modifier: Modifier = Modifier,
-    markSize: Dp = 34.dp
+    markSize: Dp = 34.dp,
+    onClick: (() -> Unit)? = null
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "phantom_brand_sheen")
     val sheenCycle by infiniteTransition.animateFloat(
@@ -92,7 +95,17 @@ fun PhantomBrandHeader(
     )
 
     Row(
-        modifier = modifier.testTag("top_bar_brand_header"),
+        modifier = modifier
+            .testTag("top_bar_brand_header")
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    )
+                } else Modifier
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         PhantomBrandMark(

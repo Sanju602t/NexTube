@@ -138,6 +138,7 @@ enum class SearchFilter(
 ) {
     ALL(null, R.string.search_filter_all),
     VIDEO("EgIQAQ%3D%3D", R.string.search_filter_video),
+    AUDIO(null, R.string.search_filter_audio),
     CHANNEL("EgIQAg%3D%3D", R.string.search_filter_channel),
     PLAYLIST("EgIQAz%3D%3D", R.string.search_filter_playlist),
     UPLOAD_DATE("CAISAhAB", R.string.search_filter_upload_date),
@@ -300,6 +301,15 @@ fun SearchScreen(
         }
     }
 
+    // Open the keyboard on its own when the search screen opens.
+    LaunchedEffect(Unit) {
+        delay(180)
+        try {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        } catch (_: Exception) {}
+    }
+
     LaunchedEffect(searchListState.isScrollInProgress) {
         if (searchListState.isScrollInProgress) {
             focusManager.clearFocus()
@@ -383,7 +393,10 @@ fun SearchScreen(
             lastSearchQuery = trimmed
             selectedFilter = filter
             try {
-                val pageResult = repository.searchPage(query = trimmed, params = filter.param)
+                val isAudioFilter = filter == SearchFilter.AUDIO
+                val searchTerms = if (isAudioFilter) "$trimmed song" else trimmed
+                val searchParams = if (isAudioFilter) SearchFilter.VIDEO.param else filter.param
+                val pageResult = repository.searchPage(query = searchTerms, params = searchParams)
                 searchResults = pageResult.videos
                 searchChannels = pageResult.channels
                 searchContinuationToken = pageResult.continuationToken

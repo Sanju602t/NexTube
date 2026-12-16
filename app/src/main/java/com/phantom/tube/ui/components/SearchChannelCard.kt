@@ -44,9 +44,12 @@ import com.phantom.tube.core.image.PhantomImageRequest
 import com.phantom.tube.R
 import com.phantom.tube.core.database.SubscriptionEntity
 import com.phantom.tube.core.theme.CardBackground
+import com.phantom.tube.core.theme.SubscribeActiveBg
+import com.phantom.tube.core.theme.SubscribeActiveText
+import com.phantom.tube.core.theme.SubscribeBg
+import com.phantom.tube.core.theme.SubscribeText
 import com.phantom.tube.core.theme.CardBackgroundAlt
 import com.phantom.tube.core.theme.CardBorder
-import com.phantom.tube.core.theme.ControlSurfaceMuted
 import com.phantom.tube.core.theme.TextMuted
 import com.phantom.tube.core.theme.TextPrimary
 import com.phantom.tube.core.theme.YouTubeDark
@@ -210,7 +213,7 @@ fun SearchChannelCard(
                     .testTag("search_channel_sub_${channel.id}")
                     .clip(RoundedCornerShape(24.dp))
                     .background(
-                        if (isSubscribed) ControlSurfaceMuted else TextPrimary
+                        if (isSubscribed) SubscribeActiveBg else SubscribeBg
                     )
                     .clickable {
                         scope.launch {
@@ -236,20 +239,20 @@ fun SearchChannelCard(
                         Icon(
                             imageVector = PhantomIcons.NotificationsActive,
                             contentDescription = null,
-                            tint = TextPrimary,
+                            tint = SubscribeActiveText,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.channel_subscribed),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = TextPrimary
+                            color = SubscribeActiveText
                         )
                     } else {
                         Text(
                             text = stringResource(R.string.channel_subscribe),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = YouTubeDark
+                            color = SubscribeText
                         )
                     }
                 }

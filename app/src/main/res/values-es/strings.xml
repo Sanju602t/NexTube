@@ -134,7 +134,7 @@
     <string name="action_download">Descargar</string>
     <string name="action_downloaded">Descargado</string>
     <string name="download_sheet_title">Descargar contenido sin conexión</string>
-    <string name="download_audio_tab">Audio Música (MP3)</string>
+    <string name="download_audio_tab">Audio Música (M4A)</string>
     <string name="download_video_tab">Video (MP4)</string>
     <string name="download_storage_note">Descarga MP3/MP4 y disfruta de la reproducción sin conexión</string>
     <string name="settings_section_downloads">Descargas</string>
@@ -199,6 +199,7 @@
 
     <!-- Player Controls & Notices -->
     <string name="player_minimize">Minimizar reproductor</string>
+    <string name="player_audio_language">Audio language</string>
     <string name="player_captions_on">Subtítulos activados</string>
     <string name="player_captions_off">Subtítulos desactivados</string>
     <string name="player_captions_turn_on">Activar subtítulos</string>
@@ -243,7 +244,7 @@
     <!-- Downloads Screen & Actions -->
     <string name="downloads_search_hint">Buscar canciones o videos...</string>
     <string name="downloads_filter_all">Todo (%1$s)</string>
-    <string name="downloads_filter_audio">Audio MP3 (%1$s)</string>
+    <string name="downloads_filter_audio">Audio M4A (%1$s)</string>
     <string name="downloads_filter_video">Video MP4 (%1$s)</string>
     <string name="downloads_play_all_count">Reproducir todo (%1$s)</string>
     <string name="downloads_shuffle_on">Modo aleatorio activado</string>
@@ -277,7 +278,7 @@
     <string name="download_error_general">Error al descargar archivo multimedia</string>
     <string name="download_error_convert">Error al procesar conversión de video</string>
     <string name="download_prep_title">Preparando %1$s...</string>
-    <string name="download_prep_connecting">Conectando al servidor de conversión multimedia...</string>
+    <string name="download_prep_connecting">Finding the best stream on this device...</string>
     <string name="download_progress_title">Descargando %1$s</string>
     <string name="download_progress_bg_note">En segundo plano</string>
     <string name="download_success_title">¡Descarga guardada con éxito!</string>
@@ -388,9 +389,9 @@
     <string name="sponsor_category_outro">Outro</string>
     <string name="sponsor_category_selfpromo">Promoción</string>
     <string name="sponsor_category_interaction">Interacción</string>
-    <string name="download_desc_mp3_320">MP3 • Mejor calidad de estudio</string>
-    <string name="download_desc_mp3_256">MP3 • Alta calidad</string>
-    <string name="download_desc_mp3_128">MP3 • Tamaño compacto estándar</string>
+    <string name="download_desc_mp3_320">M4A • Mejor calidad de estudio</string>
+    <string name="download_desc_mp3_256">M4A • Alta calidad</string>
+    <string name="download_desc_mp3_128">M4A • Tamaño compacto estándar</string>
     <string name="download_desc_mp4_1080">MP4 • Alta resolución 1080p</string>
     <string name="download_desc_mp4_720">MP4 • Resolución nítida 720p</string>
     <string name="download_desc_mp4_360">MP4 • Ahorro de datos 360p</string>
@@ -412,6 +413,7 @@
     <string name="player_current_chapter">Capítulo</string>
     <string name="search_filter_all">Todo</string>
     <string name="search_filter_video">Videos</string>
+    <string name="search_filter_audio">Audio</string>
     <string name="search_filter_channel">Canales</string>
     <string name="search_filter_playlist">Listas</string>
     <string name="search_filter_upload_date">Fecha de subida</string>
@@ -492,4 +494,8 @@
     <string name="settings_shorts_preload">Precargar videos siguientes</string>
     <string name="settings_shorts_preload_desc">Carga los siguientes shorts antes de deslizar</string>
     <string name="settings_shorts_preload_count">%1$d videos</string>
+    <string name="settings_preferred_audio_language">Preferred Audio Language</string>
+    <string name="settings_preferred_audio_language_desc">For videos with many languages</string>
+    <string name="download_audio_language_title">Audio Language</string>
+    <string name="download_audio_language_loading">Checking languages…</string>
 </resources>

@@ -622,12 +622,60 @@ class PhantomRepository(
         }
         if (results.isEmpty()) return emptyList()
         val preferredChannels = topChannels.map { it.lowercase() }.toSet()
-        val (boosted, rest) = results.partition { video ->
-            video.channelTitle.trim().lowercase() in preferredChannels
-        }
+        val (boosted, rest) = results
+            .filter { isSongItem(it) }
+            .partition { video ->
+                video.channelTitle.trim().lowercase() in preferredChannels
+            }
         return (boosted + rest)
             .distinctBy { it.id }
             .filter { it.id.isNotBlank() && !it.isPlaylist }
+    }
+
+    private val nonSongTitleKeywords = listOf(
+        "full movie", "full film", "full video song", "movie", "film", "trailer", "teaser",
+        "episode", "podcast", "interview", "reaction", "review", "behind the scenes",
+        "making of", "tutorial", "how to", "lesson", "exclusive scene", "web series",
+        "vlog", "shorts", "jukebox", "nonstop", "non stop", "compilation", "playlist",
+        "mashup", "live stream", "highlights", "match", "gameplay", "news"
+    )
+
+    private val nonSongChannelKeywords = listOf(
+        "movies", "movie", "films", "film", "cinema", "comedy", "news", "gaming",
+        "games", "sports", "podcast", "serial", "drama", "trailer", "clips", "highlights"
+    )
+
+    /** Parses "m:ss", "mm:ss" or "h:mm:ss" into seconds. */
+    private fun parseDurationSeconds(text: String): Long {
+        val parts = text.trim().split(":").mapNotNull { it.trim().toLongOrNull() }
+        if (parts.isEmpty() || parts.size > 3) return 0L
+        return when (parts.size) {
+            1 -> parts[0]
+            2 -> parts[0] * 60 + parts[1]
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            else -> 0L
+        }
+    }
+
+    /**
+     * Music tab must show songs only: no movies, episodes, podcasts, live streams or long
+     * compilations. Song-like videos are 30 seconds to 15 minutes long and do not use
+     * non-song keywords in the title or channel name.
+     */
+    private fun isSongItem(video: VideoItem): Boolean {
+        if (video.isPlaylist || video.isShort) return false
+        val title = video.title.trim().lowercase()
+        if (title.isBlank()) return false
+        if (nonSongTitleKeywords.any { title.contains(it) }) return false
+        val channel = video.channelTitle.trim().lowercase()
+        if (channel.isNotBlank() && nonSongChannelKeywords.any { channel.contains(it) }) return false
+        val seconds = if (video.durationSeconds > 0L) {
+            video.durationSeconds
+        } else {
+            parseDurationSeconds(video.durationText)
+        }
+        if (seconds <= 0L) return false
+        return seconds in 30L..900L
     }
 
     suspend fun getSuggestions(query: String): List<String> {
@@ -919,14 +967,53 @@ class PhantomRepository(
         recoEngine?.importJson(json)
     }
 
+    private val directStreamCache = java.util.concurrent.ConcurrentHashMap<
+        String,
+        Pair<com.phantom.tube.data.innertube.DirectStream, Long>
+    >()
+
+    private fun getFreshCachedDirectStream(videoId: String): com.phantom.tube.data.innertube.DirectStream? {
+        val cached = directStreamCache[videoId] ?: return null
+        if (System.currentTimeMillis() - cached.second > 3L * 60 * 60 * 1000) {
+            directStreamCache.remove(videoId)
+            return null
+        }
+        return cached.first
+    }
+
+    fun getCachedDirectStream(videoId: String): com.phantom.tube.data.innertube.DirectStream? =
+        getFreshCachedDirectStream(videoId)
+
     /** Direct progressive stream for videos whose embed player is restricted (101/150). */
     suspend fun resolveDirectStream(videoId: String): com.phantom.tube.data.innertube.DirectStream? {
+        getFreshCachedDirectStream(videoId)?.let { return it }
         return try {
-            innerTubeClient.fetchDirectStream(videoId)
+            val stream = innerTubeClient.fetchDirectStream(videoId)
+            if (stream != null) {
+                directStreamCache[videoId] = stream to System.currentTimeMillis()
+            }
+            stream
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /** Resolve direct streams ahead of time so the next Short plays at once. */
+    suspend fun prefetchDirectStreams(videoIds: List<String>) {
+        for (id in videoIds) {
+            if (id.isBlank()) continue
+            if (getFreshCachedDirectStream(id) != null) continue
+            try {
+                val stream = innerTubeClient.fetchDirectStream(id)
+                if (stream != null) {
+                    directStreamCache[id] = stream to System.currentTimeMillis()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
         }
     }
 

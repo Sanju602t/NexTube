@@ -68,6 +68,10 @@ import com.phantom.tube.core.theme.TextMuted
 import com.phantom.tube.core.theme.TextPrimary
 import com.phantom.tube.core.theme.TextSecondary
 import com.phantom.tube.core.theme.YouTubeRed
+import com.phantom.tube.core.theme.SubscribeActiveBg
+import com.phantom.tube.core.theme.SubscribeActiveText
+import com.phantom.tube.core.theme.SubscribeBg
+import com.phantom.tube.core.theme.SubscribeText
 import com.phantom.tube.core.theme.YouTubeSurfaceLight
 import com.phantom.tube.core.util.safeStartActivity
 import com.phantom.tube.data.innertube.parser.InnerTubeHelpers
@@ -104,7 +108,10 @@ fun PlayerMetadataSection(
             color = TextPrimary,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
-            lineHeight = 22.sp
+            lineHeight = 22.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .iosBounceClick(scaleDown = 0.98f, onClick = onOpenDescription)
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -270,12 +277,12 @@ fun PlayerMetadataSection(
             Spacer(modifier = Modifier.width(8.dp))
 
             val subBg by animateColorAsState(
-                targetValue = if (isSubscribed) ControlSurfaceMuted else Color.White,
+                targetValue = if (isSubscribed) SubscribeActiveBg else SubscribeBg,
                 animationSpec = IosSpringSpecs.ColorFade,
                 label = "player_sub_bg"
             )
             val subTextColor by animateColorAsState(
-                targetValue = if (isSubscribed) Color.White else Color.Black,
+                targetValue = if (isSubscribed) SubscribeActiveText else SubscribeText,
                 animationSpec = IosSpringSpecs.ColorFade,
                 label = "player_sub_text"
             )

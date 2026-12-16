@@ -227,7 +227,13 @@ class HttpCall internal constructor(
                     connectTimeout = client.connectTimeoutMs
                     readTimeout = client.readTimeoutMs
                     instanceFollowRedirects = false
+                    // Downloads / player JSON must never come from HttpResponseCache:
+                    // a cached 403 or partial body would look like a failed download.
                     useCaches = !request.forceNetwork
+                    if (request.forceNetwork) {
+                        setRequestProperty("Cache-Control", "no-cache, no-store")
+                        setRequestProperty("Pragma", "no-cache")
+                    }
                     requestMethod = currentMethod
                 }
 

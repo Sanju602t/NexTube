@@ -91,6 +91,7 @@ fun SettingsScreen(
     val appLanguage by preferences.appLanguage.collectAsState()
     val contentCountry by preferences.contentCountry.collectAsState()
     val defaultQuality by preferences.defaultQuality.collectAsState()
+    val preferredAudioLanguage by preferences.preferredAudioLanguage.collectAsState()
     val defaultSpeed by preferences.defaultSpeed.collectAsState()
     val doubleTapSeekSeconds by preferences.doubleTapSeekSeconds.collectAsState()
     val bgPlayback by preferences.backgroundPlaybackEnabled.collectAsState()
@@ -133,6 +134,7 @@ fun SettingsScreen(
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showRegionDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
+    var showPreferredAudioLanguageDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showSeekDialog by remember { mutableStateOf(false) }
     var showMiniPlayerStyleDialog by remember { mutableStateOf(false) }
@@ -166,6 +168,26 @@ fun SettingsScreen(
     val currentQualityLabel = qualityOptions.firstOrNull { it.first == defaultQuality }?.second
         ?: defaultQuality.uppercase()
 
+    val audioLanguageOptions = listOf(
+        "hi" to "Hindi",
+        "en" to "English",
+        "id" to "Bahasa Indonesia",
+        "bn" to "Bengali",
+        "ta" to "Tamil",
+        "te" to "Telugu",
+        "mr" to "Marathi",
+        "pa" to "Punjabi",
+        "gu" to "Gujarati",
+        "kn" to "Kannada",
+        "ml" to "Malayalam",
+        "ur" to "Urdu",
+        "es" to "Spanish",
+        "pt" to "Portuguese",
+        "ja" to "Japanese",
+        "ko" to "Korean",
+        "orig" to "Original"
+    )
+    val currentPreferredAudioLanguageLabel = audioLanguageOptions.firstOrNull { it.first == preferredAudioLanguage }?.second ?: preferredAudioLanguage
     val currentLanguageLabel = LocaleHelper.SUPPORTED_LANGUAGES
         .firstOrNull { it.code == appLanguage }?.displayName ?: "English"
 
@@ -369,6 +391,14 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_default_quality),
                         valueText = currentQualityLabel,
                         onClick = { showQualityDialog = true }
+                    )
+                    SettingsDivider()
+                    SettingsValueRow(
+                        icon = PhantomIcons.VolumeUp,
+                        title = stringResource(R.string.settings_preferred_audio_language),
+                        subtitle = stringResource(R.string.settings_preferred_audio_language_desc),
+                        valueText = currentPreferredAudioLanguageLabel,
+                        onClick = { showPreferredAudioLanguageDialog = true }
                     )
                     SettingsDivider()
                     SettingsValueRow(
@@ -681,6 +711,16 @@ fun SettingsScreen(
             selectedValue = defaultQuality,
             onSelect = { preferences.setDefaultQuality(it) },
             onDismiss = { showQualityDialog = false }
+        )
+    }
+
+    if (showPreferredAudioLanguageDialog) {
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.settings_preferred_audio_language),
+            options = audioLanguageOptions,
+            selectedValue = preferredAudioLanguage,
+            onSelect = { preferences.setPreferredAudioLanguage(it) },
+            onDismiss = { showPreferredAudioLanguageDialog = false }
         )
     }
 

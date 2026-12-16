@@ -11,8 +11,8 @@ android {
         applicationId = "com.nextube.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 25
-        versionName = "2.11.43"
+        versionCode = 35
+        versionName = "2.11.53"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

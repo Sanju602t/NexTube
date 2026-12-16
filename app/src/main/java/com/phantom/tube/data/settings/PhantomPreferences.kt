@@ -36,6 +36,16 @@ class PhantomPreferences(context: Context) {
         prefs.edit().putString(KEY_DEFAULT_QUALITY, quality).apply()
     }
 
+    private val _preferredAudioLanguage = MutableStateFlow(
+        prefs.getString(KEY_PREFERRED_AUDIO_LANGUAGE, "hi") ?: "hi"
+    )
+    val preferredAudioLanguage: StateFlow<String> = _preferredAudioLanguage.asStateFlow()
+
+    fun setPreferredAudioLanguage(code: String) {
+        _preferredAudioLanguage.value = code
+        prefs.edit().putString(KEY_PREFERRED_AUDIO_LANGUAGE, code).apply()
+    }
+
     private val _defaultSpeed = MutableStateFlow(
         prefs.getFloat(KEY_DEFAULT_SPEED, 1.0f)
     )
@@ -412,6 +422,7 @@ class PhantomPreferences(context: Context) {
 
         private const val KEY_DEFAULT_QUALITY = "pref_default_quality"
         private const val KEY_DEFAULT_SPEED = "pref_default_speed"
+        private const val KEY_PREFERRED_AUDIO_LANGUAGE = "pref_preferred_audio_language"
         private const val KEY_DOUBLE_TAP_SEEK_SECONDS = "pref_double_tap_seek_seconds"
         private const val KEY_BG_PLAYBACK = "pref_bg_playback"
         private const val KEY_AUTO_PIP = "pref_auto_pip"

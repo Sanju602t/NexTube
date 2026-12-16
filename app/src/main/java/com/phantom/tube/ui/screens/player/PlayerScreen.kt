@@ -572,12 +572,21 @@ private fun androidx.compose.foundation.layout.BoxScope.PlayerViewportBridgeSect
             session.controller.setPlaybackRate(speed)
         },
         onOpenSettings = {
+            session.settingsOpenAtAudioPage = false
             session.isControlsVisible = false
             session.isQualityMenuExpanded = false
             session.showCommentsSheet = false
             session.showDescriptionSheet = false
             session.showMixSheet = false
             session.showSettingsSheet = true
+        },
+        onOpenAudioLanguage = {
+            session.isControlsVisible = false
+            session.isQualityMenuExpanded = false
+            session.showCommentsSheet = false
+            session.showDescriptionSheet = false
+            session.showMixSheet = false
+            session.openSettingsForAudio()
         },
         onSkipPrevious = { session.playPrevious() },
         onRewind10s = {
@@ -712,6 +721,7 @@ private fun androidx.compose.foundation.layout.BoxScope.PlayerSheetsBridgeSectio
         hasMoreComments = !session.commentsContinuationToken.isNullOrBlank(),
         showMixSheet = session.showMixSheet,
         showSettingsSheet = session.showSettingsSheet,
+        settingsOpenAtAudioPage = session.settingsOpenAtAudioPage,
         showDescriptionSheet = session.showDescriptionSheet,
         showCommentsSheet = session.showCommentsSheet,
         showDownloadSheet = session.showDownloadSheet,
@@ -748,6 +758,7 @@ private fun androidx.compose.foundation.layout.BoxScope.PlayerSheetsBridgeSectio
         },
         onAutoplayToggle = { session.isAutoplayNext = it },
         onAudioOnlyToggle = { enabled -> session.applyAudioOnlyState(enabled) },
+        onAudioTrackSelected = { trackId -> session.selectAudioTrack(trackId) },
         onDismissDescriptionSheet = { session.showDescriptionSheet = false },
         onChannelSelected = { chId, chTitle ->
             session.showDescriptionSheet = false

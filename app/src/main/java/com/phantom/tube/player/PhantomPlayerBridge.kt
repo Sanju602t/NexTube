@@ -10,8 +10,19 @@ class PhantomPlayerBridge(
     var onQualityChangeCallback: (String, List<String>) -> Unit = { _, _ -> },
     var onStoryboardSpecCallback: (String) -> Unit = {},
     var onCaptionsAvailableCallback: (Boolean) -> Unit = {},
-    var onEndscreenDataCallback: (String) -> Unit = {}
+    var onEndscreenDataCallback: (String) -> Unit = {},
+    var onAudioTracksCallback: (String) -> Unit = {},
+    var onMediaStreamsCallback: (String) -> Unit = {}
 ) {
+    @JavascriptInterface
+    fun onMediaStreams(json: String) {
+        onMediaStreamsCallback(json)
+    }
+
+    @JavascriptInterface
+    fun onAudioTracks(tracksJson: String) {
+        onAudioTracksCallback(tracksJson)
+    }
     @JavascriptInterface
     fun onEndscreenData(itemsJson: String) {
         onEndscreenDataCallback(itemsJson)

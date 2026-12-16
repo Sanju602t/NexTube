@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phantom.tube.R
+import com.phantom.tube.player.AudioTrackOption
 import com.phantom.tube.core.theme.GlassBorderDim
 import com.phantom.tube.core.theme.GlassBorderLight
 import com.phantom.tube.core.theme.GlassHandleColor
@@ -83,12 +84,18 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private enum class PlayerSheetPage(val depth: Int) {
+enum class PlayerSheetPage(val depth: Int) {
     MAIN(0),
     QUALITY(1),
+    AUDIO_TRACK(1),
     SPEED(1),
     DOUBLE_TAP_SEEK(1),
-    SLEEP_TIMER(1)
+    SLEEP_TIMER(1);
+
+    companion object {
+        fun fromOrdinal(ordinal: Int): PlayerSheetPage =
+            entries.getOrElse(ordinal) { MAIN }
+    }
 }
 
 @OptIn(ExperimentalAnimationApi::class)
@@ -99,6 +106,9 @@ fun PlayerSettingsSheet(
     currentSpeed: Float,
     currentQuality: String,
     availableQualities: List<String> = emptyList(),
+    availableAudioTracks: List<AudioTrackOption> = emptyList(),
+    currentAudioTrackId: String = "",
+    onAudioTrackSelected: (String) -> Unit = {},
     doubleTapSeekSeconds: Int = 10,
     isLoopEnabled: Boolean = false,
     isAutoplayNext: Boolean = true,
@@ -119,9 +129,10 @@ fun PlayerSettingsSheet(
     showAudioOnly: Boolean = true,
     showLoop: Boolean = true,
     showAutoplay: Boolean = true,
+    initialPageOrdinal: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    var currentPage by remember { mutableStateOf(PlayerSheetPage.MAIN) }
+    var currentPage by remember { mutableStateOf(PlayerSheetPage.fromOrdinal(initialPageOrdinal)) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -134,7 +145,7 @@ fun PlayerSettingsSheet(
     val transitionState = remember { MutableTransitionState(visible) }
     if (visible && !transitionState.targetState) {
         rawDragOffsetY = 0f
-        currentPage = PlayerSheetPage.MAIN
+        currentPage = PlayerSheetPage.fromOrdinal(initialPageOrdinal)
     }
     transitionState.targetState = visible
 
@@ -142,7 +153,7 @@ fun PlayerSettingsSheet(
         if (transitionState.targetState) {
             dragOffsetY.snapTo(0f)
         } else if (!transitionState.currentState && !transitionState.targetState) {
-            currentPage = PlayerSheetPage.MAIN
+            currentPage = PlayerSheetPage.fromOrdinal(initialPageOrdinal)
             rawDragOffsetY = 0f
             dragOffsetY.snapTo(0f)
         }
@@ -331,6 +342,8 @@ fun PlayerSettingsSheet(
                                 PlayerSettingsMainPage(
                                     currentQuality = currentQuality,
                                     availableQualities = availableQualities,
+                                    availableAudioTracks = availableAudioTracks,
+                                    currentAudioTrackId = currentAudioTrackId,
                                     currentSpeed = currentSpeed,
                                     doubleTapSeekSeconds = doubleTapSeekSeconds,
                                     isLoopEnabled = isLoopEnabled,
@@ -340,6 +353,7 @@ fun PlayerSettingsSheet(
                                     sleepTimerRemainingSec = sleepTimerRemainingSec,
                                     headerDragModifier = handleDragModifier,
                                     onOpenQuality = { currentPage = PlayerSheetPage.QUALITY },
+                                    onOpenAudioTrack = { currentPage = PlayerSheetPage.AUDIO_TRACK },
                                     onOpenSpeed = { currentPage = PlayerSheetPage.SPEED },
                                     onOpenSeek = { currentPage = PlayerSheetPage.DOUBLE_TAP_SEEK },
                                     onOpenSleepTimer = { currentPage = PlayerSheetPage.SLEEP_TIMER },
@@ -362,6 +376,18 @@ fun PlayerSettingsSheet(
                                     currentQuality = currentQuality,
                                     onSelect = {
                                         onQualitySelected(it)
+                                        onDismiss()
+                                    },
+                                    onBack = { currentPage = PlayerSheetPage.MAIN }
+                                )
+                            }
+
+                            PlayerSheetPage.AUDIO_TRACK -> {
+                                AudioTrackSubPage(
+                                    tracks = availableAudioTracks,
+                                    currentTrackId = currentAudioTrackId,
+                                    onSelect = {
+                                        onAudioTrackSelected(it)
                                         onDismiss()
                                     },
                                     onBack = { currentPage = PlayerSheetPage.MAIN }
@@ -412,6 +438,8 @@ fun PlayerSettingsSheet(
 private fun PlayerSettingsMainPage(
     currentQuality: String,
     availableQualities: List<String>,
+    availableAudioTracks: List<AudioTrackOption>,
+    currentAudioTrackId: String,
     currentSpeed: Float,
     doubleTapSeekSeconds: Int,
     isLoopEnabled: Boolean,
@@ -421,6 +449,7 @@ private fun PlayerSettingsMainPage(
     sleepTimerRemainingSec: Int?,
     headerDragModifier: Modifier = Modifier,
     onOpenQuality: () -> Unit,
+    onOpenAudioTrack: () -> Unit,
     onOpenSpeed: () -> Unit,
     onOpenSeek: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -510,6 +539,24 @@ private fun PlayerSettingsMainPage(
             thickness = 0.5.dp,
             color = GlassBorderDim
         )
+
+        if (availableAudioTracks.size > 1) {
+            val selectedTrack = availableAudioTracks.firstOrNull { it.id == currentAudioTrackId }
+                ?: availableAudioTracks.firstOrNull { it.isDefault }
+                ?: availableAudioTracks.first()
+            PlayerSheetActionItem(
+                icon = PhantomIcons.Headphones,
+                label = stringResource(R.string.player_audio_language),
+                value = com.phantom.tube.player.audioTrackDisplayName(selectedTrack.label, selectedTrack.languageCode),
+                valueAccent = true,
+                onClick = onOpenAudioTrack
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = GlassBorderDim
+            )
+        }
 
         if (showSpeed) {
             HorizontalDivider(

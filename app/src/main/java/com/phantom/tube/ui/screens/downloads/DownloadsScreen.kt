@@ -791,7 +791,7 @@ private fun ActiveDownloadRow(
     }
     val statusText = when (val state = active.state) {
         is DownloadState.Converting -> stringResource(R.string.downloads_converting)
-        is DownloadState.Downloading -> stringResource(R.string.downloads_downloading_percent, state.percent.coerceAtLeast(0))
+        is DownloadState.Downloading -> if (state.percent < 0) stringResource(R.string.downloads_downloading) else stringResource(R.string.downloads_downloading_percent, state.percent)
         is DownloadState.Paused -> stringResource(R.string.downloads_paused)
         else -> ""
     }
@@ -857,7 +857,7 @@ private fun ActiveDownloadRow(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(6.dp))
-            if (isConverting) {
+            if (isConverting || (percent < 0 && !isPaused)) {
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()

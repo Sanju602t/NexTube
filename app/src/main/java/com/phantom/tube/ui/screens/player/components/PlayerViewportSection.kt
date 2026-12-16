@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.phantom.tube.R
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -67,6 +68,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.phantom.tube.core.util.findActivity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -236,6 +238,7 @@ fun BoxScope.PlayerVideoViewportBox(
     onCycleSpeed: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit = {},
     onOpenSettings: () -> Unit,
+    onOpenAudioLanguage: () -> Unit = {},
     onSkipPrevious: () -> Unit,
     onRewind10s: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -290,6 +293,43 @@ fun BoxScope.PlayerVideoViewportBox(
     }
 
     val isFloatingState = isMinimized && isFloatingMiniPlayer && !isInPipMode
+    var thumbnailVideoId by remember { mutableStateOf("") }
+    var thumbnailDismissedForVideo by remember { mutableStateOf(false) }
+    LaunchedEffect(video.id) { thumbnailVideoId = video.id; thumbnailDismissedForVideo = false }
+    LaunchedEffect(playerState.isPlaying, playerState.currentTimeSec, video.id) {
+        if (video.id == thumbnailVideoId && (playerState.isPlaying || playerState.currentTimeSec > 0.35f)) {
+            thumbnailDismissedForVideo = true
+        }
+    }
+    val showVideoThumbnail = !isAudioOnly && video.thumbnailUrl.isNotBlank() &&
+        video.id == thumbnailVideoId && !thumbnailDismissedForVideo &&
+        (playerState.isBuffering || !playerState.isPlaying)
+
+    // Brightness boost removed by request: only make sure no old override stays.
+    val brightnessContext = LocalContext.current
+    val brightnessActivity = remember(brightnessContext) { brightnessContext.findActivity() }
+    LaunchedEffect(brightnessActivity, video.id) {
+        try {
+            val act = brightnessActivity ?: return@LaunchedEffect
+            val attrs = act.window.attributes
+            if (attrs.screenBrightness >= 0f) {
+                attrs.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                act.window.attributes = attrs
+            }
+        } catch (_: Exception) {}
+    }
+    DisposableEffect(brightnessActivity) {
+        val activity = brightnessActivity
+        onDispose {
+            try {
+                activity?.let { act ->
+                    val attrs = act.window.attributes
+                    attrs.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    act.window.attributes = attrs
+                }
+            } catch (_: Exception) {}
+        }
+    }
 
     val videoBoxModifier = when {
         isInPipMode -> Modifier.fillMaxSize()
@@ -369,6 +409,17 @@ fun BoxScope.PlayerVideoViewportBox(
             }
             .zIndex(if (isFloatingState) 25f else if (isSheetRendered) 10f else 0f)
     ) {
+        // Show the real video thumbnail first (instead of a plain black/icon box).
+        // The WebView covers it within a moment; if the video is fast, the user
+        // barely sees it. Only while buffering and no frame played yet.
+        if (showVideoThumbnail) {
+            PhantomAsyncImage(
+                model = video.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        }
         val isSurfaceCollapsed = isAudioOnly
         Box(
             modifier = if (isSurfaceCollapsed) {
@@ -624,6 +675,7 @@ fun BoxScope.PlayerVideoViewportBox(
                 },
                 onCycleSpeed = onCycleSpeed,
                 onOpenSettings = onOpenSettings,
+                onOpenAudioLanguage = onOpenAudioLanguage,
                 onSkipPrevious = onSkipPrevious,
                 onRewind10s = onRewind10s,
                 onTogglePlayPause = onTogglePlayPause,

@@ -69,7 +69,11 @@ data class PhantomPalette(
     val downloadRowBg: Color,
     val brandTextTop: Color,
     val brandTextMid: Color,
-    val brandTextBottom: Color
+    val brandTextBottom: Color,
+    val subscribeBg: Color,
+    val subscribeText: Color,
+    val subscribeActiveBg: Color,
+    val subscribeActiveText: Color
 )
 
 /** Ink = the neutral overlay tone of the active mode (white on dark, black on light). */
@@ -118,7 +122,11 @@ val DarkPalette = PhantomPalette(
     downloadRowBg = Color(0xFF261818),
     brandTextTop = Color(0xFFFFFFFF),
     brandTextMid = Color(0xFFE2E6F0),
-    brandTextBottom = Color(0xFF9FA7BA)
+    brandTextBottom = Color(0xFF9FA7BA),
+    subscribeBg = Color(0xFFF2F2F7),
+    subscribeText = Color(0xFF0D0D0D),
+    subscribeActiveBg = Color(0xFF2C2C2E),
+    subscribeActiveText = Color(0xFFF2F2F7)
 )
 
 val DayPalette = PhantomPalette(
@@ -163,7 +171,11 @@ val DayPalette = PhantomPalette(
     downloadRowBg = Color(0xFFFFF0F0),
     brandTextTop = Color(0xFF1C1C1F),
     brandTextMid = Color(0xFF3A3A42),
-    brandTextBottom = Color(0xFF6B6B75)
+    brandTextBottom = Color(0xFF6B6B75),
+    subscribeBg = Color(0xFFFF0000),
+    subscribeText = Color(0xFFFFFFFF),
+    subscribeActiveBg = Color(0xFF0F0F0F),
+    subscribeActiveText = Color(0xFFFFFFFF)
 )
 
 val YouTubePalette = PhantomPalette(
@@ -208,7 +220,11 @@ val YouTubePalette = PhantomPalette(
     downloadRowBg = Color(0xFFFFF0F0),
     brandTextTop = Color(0xFF0F0F0F),
     brandTextMid = Color(0xFF2A2A2A),
-    brandTextBottom = Color(0xFF5A5A5A)
+    brandTextBottom = Color(0xFF5A5A5A),
+    subscribeBg = Color(0xFFFF0000),
+    subscribeText = Color(0xFFFFFFFF),
+    subscribeActiveBg = Color(0xFF0F0F0F),
+    subscribeActiveText = Color(0xFFFFFFFF)
 )
 
 /** Global palette holder. Every token in Color.kt reads from this state. */

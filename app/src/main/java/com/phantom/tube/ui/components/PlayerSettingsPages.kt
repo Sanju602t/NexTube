@@ -162,6 +162,36 @@ internal fun QualitySubPage(
 }
 
 @Composable
+internal fun AudioTrackSubPage(
+    tracks: List<com.phantom.tube.player.AudioTrackOption>,
+    currentTrackId: String,
+    onSelect: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(bottom = 24.dp)
+    ) {
+        PlayerSheetSubHeader(
+            title = stringResource(R.string.player_audio_language),
+            onBack = onBack
+        )
+        tracks.forEach { track ->
+            val isSelected = track.id == currentTrackId || (currentTrackId.isBlank() && track.isDefault)
+            PlayerSheetCheckRow(
+                label = track.label,
+                badge = null,
+                isSelected = isSelected,
+                onClick = { onSelect(track.id) }
+            )
+        }
+    }
+}
+
+@Composable
 internal fun SpeedSubPage(
     currentSpeed: Float,
     onSelect: (Float) -> Unit,

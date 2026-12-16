@@ -1,21 +1,42 @@
-# Phantom Tube (PhantomTube APK) — Official Repository
+# NexTube — Official Repository
 
-**Phantom Tube** (also known as **PhantomTube**) is an official open-source, lightweight, privacy-focused alternative YouTube video and background music streaming client for Android (`com.nextube.app`), built with 100% pure Kotlin and Jetpack Compose.
+**NexTube** is a fast, lightweight and privacy-focused YouTube video and music player for Android (`com.nextube.app`), built with 100% pure Kotlin and Jetpack Compose. It plays videos and songs without ads, without login and without Google Play Services.
 
-- **Official GitHub Repository:** [https://github.com/Fiki-io/PhantomTube](https://github.com/Fiki-io/PhantomTube)
-- **Download Latest Phantom Tube APK:** [GitHub Releases](https://github.com/Fiki-io/PhantomTube/releases)
-- **Official Telegram Community:** [t.me/phantomtubeofficial](https://t.me/phantomtubeofficial)
+- **Official GitHub Repository:** [https://github.com/Sanju602t/PhantomTube](https://github.com/Sanju602t/PhantomTube)
+- **Download Latest NexTube APK:** [GitHub Releases](https://github.com/Sanju602t/PhantomTube/releases)
 - **Android Package ID:** `com.nextube.app`
-- **Binary Footprint:** ~1.5 MB APK | Active Heap Usage: < 80 MB RAM
+- **Binary Footprint:** ~1.8 MB APK | Low RAM usage
 - **License:** MIT
 
 ---
 
-## Overview — What is Phantom Tube?
+## Overview — What is NexTube?
 
-**Phantom Tube** (`PhantomTube APK`) is a resource-efficient YouTube frontend client engineered for Android smartphones and tablets. Unlike standard streaming applications that consume hundreds of megabytes of RAM and storage, **Phantom Tube** delivers a complete ad-free video and background music streaming experience in an APK size of approximately 1.5 MB.
+**NexTube** is a complete YouTube front-end for Android phones and tablets. It gives you a clean, full-featured video and music experience in a small APK that runs smoothly on low-end and high-end devices.
 
-Phantom Tube does not depend on proprietary Google Play Services or MicroG frameworks. It provides background audio playback, AMOLED audio-only mode, offline MP3/MP4 media downloading, frame-accurate storyboard thumbnail scrubbing, integrated SponsorBlock segment skipping, and local SQLite persistence (`SQLiteOpenHelper`).
+**NexTube** does not need a Google account, API key, MicroG or Google Play Services. It includes an ad-free video player, a dedicated Music tab with songs only, audio and video search, background playback, an audio-only mode, MP3/MP4 offline downloads with live progress, storyboard seek previews, SponsorBlock skipping and local library storage.
+
+---
+
+## Feature Description (Short Description for GitHub)
+
+> **NexTube** is a lightweight, ad-free YouTube client for Android with a fast video player, songs-only Music tab, audio search, multi-language audio tracks, background playback, offline MP3/MP4 downloads with live percentage progress, SponsorBlock, Shorts and a private local library. Built with pure Kotlin and Jetpack Compose. No login and no Google Play Services needed.
+
+---
+
+## Feature Highlights
+
+- **Ad-free video player** — clean 16:9 player with no dark shade over the picture, clear colours, quality selector (144p to 1080p), playback speed (0.25x to 2x), double-tap seek, zoom, captions and a lock button.
+- **Dedicated Music tab** — plays songs only. Movies, episodes, podcasts, live streams and long compilations are filtered out. Includes "For You" and genre chips such as Bollywood, Punjabi, Lo-fi, Romantic, Party, English and Devotional songs.
+- **Smart search** — search bar opens the keyboard automatically. Filter chips include All, Videos, Audio, Channels, Playlists, Upload Date and View Count. The Audio filter finds songs and music.
+- **Multi-language audio tracks** — shows real language names such as Hindi, English and Arabic for multi-audio videos, and lets you pick audio quality and language for downloads.
+- **Offline downloads with real progress** — download MP3/M4A audio or MP4 video (up to 1080p) and see the live percentage, progress bar and download speed status. Downloads also continue in the background with a notification.
+- **Offline player** — play downloaded songs and videos inside NexTube with queue, shuffle, repeat, equalizer and a floating mini player.
+- **Background audio and audio-only mode** — keep listening with the screen off or while using other apps, with lockscreen controls.
+- **Shorts and reels** — smooth vertical Shorts feed with instant preloading.
+- **SponsorBlock** — automatic or manual skipping of sponsor segments, intros, outros and more.
+- **Privacy first** — no login, no tracking, local watch history, subscriptions, favourites and saved downloads.
+- **Multi-language app** — English, Bahasa Indonesia, Spanish, Japanese and Russian.
 
 ---
 
@@ -64,9 +85,9 @@ Phantom Tube does not depend on proprietary Google Play Services or MicroG frame
 
 ### 3. Media Downloader & Offline Storage
 - Integrated multi-format media download engine (`PhantomDownloadEngine` and `PhantomDownloader`).
-- High-quality MP3 audio downloading (320 kbps, 256 kbps, 128 kbps).
+- High-quality MP3/M4A audio downloading (320 kbps, 256 kbps, 128 kbps) with audio language selection.
 - MP4 video downloading across multiple quality presets (up to 1080p).
-- Real-time download progress tracking with percentage, downloaded byte counts, and cancellation options.
+- Real-time download progress tracking with live percentage, a progress bar, and pause, resume and cancel options.
 - Media files are indexed in a local SQLite database (`PhantomDatabase` / `DownloadEntity`) with file size calculation and direct storage management.
 
 ### 4. Dedicated Offline Audio & Video Player
@@ -78,6 +99,8 @@ Phantom Tube does not depend on proprietary Google Play Services or MicroG frame
 
 ### 5. Content Discovery & Search
 - Categorized feeds parsed via InnerTube API (All, Trending, Music, Gaming, News, Podcasts, Technology, Animation).
+- Dedicated Music tab with a songs-only feed: non-song results are filtered out using title, channel and duration checks.
+- Search opens with the keyboard automatically, and includes an Audio search filter for songs and music.
 - Geographic content region selector (Global, ID, US, JP, KR, and more) to customize trending topics and feeds without proxy requirements.
 - Live search suggestions with autocomplete query endpoints.
 - Channel exploration screen with channel banner, subscriber count, avatar caching, video listings, Shorts tab, and channel description.

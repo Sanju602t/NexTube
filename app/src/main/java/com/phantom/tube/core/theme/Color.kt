@@ -14,6 +14,10 @@ val YouTubeDark: Color get() = palette.canvas
 val YouTubeSurface: Color get() = palette.surface
 val YouTubeSurfaceLight: Color get() = palette.surfaceAlt
 val YouTubeRed: Color get() = palette.accent
+val SubscribeBg: Color get() = palette.subscribeBg
+val SubscribeText: Color get() = palette.subscribeText
+val SubscribeActiveBg: Color get() = palette.subscribeActiveBg
+val SubscribeActiveText: Color get() = palette.subscribeActiveText
 val YouTubeDarkRed: Color get() = palette.accentDeep
 val YouTubeDivider: Color get() = palette.border
 

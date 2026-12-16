@@ -56,6 +56,7 @@ import com.phantom.tube.core.util.findActivity
 import com.phantom.tube.core.util.safeStartActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,8 +111,26 @@ fun DownloadFormatSheet(
 ) {
     val context = LocalContext.current
     val requestNotificationPermission = LocalNotificationPermissionRequester.current
-    var selectedFormatTab by remember { mutableIntStateOf(0) } // 0 = Audio (MP3), 1 = Video (MP4)
+    var selectedFormatTab by remember { mutableIntStateOf(0) } // 0 = Audio (M4A), 1 = Video (MP4)
     var pendingDownloadQuality by remember { mutableStateOf<AvailableQuality?>(null) }
+    var pendingAudioLanguage by remember { mutableStateOf("") }
+    var pendingAudioLanguageLabel by remember { mutableStateOf("") }
+    var audioLanguages by remember(video.id) { mutableStateOf<List<com.phantom.tube.data.innertube.DownloadAudioOption>>(emptyList()) }
+    var audioLanguagesLoaded by remember(video.id) { mutableStateOf(false) }
+    var selectedAudioLanguage by remember(video.id) { mutableStateOf("") }
+    var showLanguagePanel by remember(video.id) { mutableStateOf(false) }
+    LaunchedEffect(video.id) {
+        audioLanguagesLoaded = false
+        val langs = try { PhantomDownloadEngine.listAudioLanguages(video.id) } catch (_: Exception) { emptyList() }
+        audioLanguages = langs
+        audioLanguagesLoaded = true
+        val pref = try { repository.preferences?.preferredAudioLanguage?.value } catch (_: Exception) { null }
+        val pick = langs.firstOrNull { it.languageCode.equals(pref, ignoreCase = true) }
+            ?: langs.firstOrNull { it.languageCode.equals("hi", ignoreCase = true) }
+            ?: langs.firstOrNull { it.isDefault }
+            ?: langs.firstOrNull()
+        selectedAudioLanguage = pick?.languageCode ?: ""
+    }
     var showStorageSettingsDialog by remember { mutableStateOf(false) }
 
     val activeDownloads by PhantomDownloader.downloadStates.collectAsState()
@@ -131,7 +150,9 @@ fun DownloadFormatSheet(
                 context = context,
                 video = video,
                 quality = queued,
-                repository = repository
+                repository = repository,
+                audioLanguage = pendingAudioLanguage,
+                audioLanguageLabel = pendingAudioLanguageLabel
             )
         } else if (!granted) {
             val activity = context.findActivity()
@@ -152,7 +173,31 @@ fun DownloadFormatSheet(
         }
     }
 
-    fun triggerDownload(quality: AvailableQuality) {
+    fun startQueuedDownload(quality: AvailableQuality, audioLanguage: String, audioLanguageLabel: String) {
+        requestNotificationPermission()
+        PhantomDownloader.enqueueDownload(
+            context = context,
+            video = video,
+            quality = quality,
+            repository = repository,
+            audioLanguage = audioLanguage,
+            audioLanguageLabel = audioLanguageLabel
+        )
+    }
+
+    // Android 13+: Photos/Music permission (shows in app permission list). Download
+    // itself saves through MediaStore, so a deny still continues after the prompt.
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val queued = pendingDownloadQuality
+        pendingDownloadQuality = null
+        if (queued != null) {
+            startQueuedDownload(queued, pendingAudioLanguage, pendingAudioLanguageLabel)
+        }
+    }
+
+    fun triggerDownload(quality: AvailableQuality, audioLanguage: String = selectedAudioLanguage, audioLanguageLabel: String = "") {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val hasPermission = ContextCompat.checkSelfPermission(
                 context,
@@ -160,17 +205,44 @@ fun DownloadFormatSheet(
             ) == PackageManager.PERMISSION_GRANTED
             if (!hasPermission) {
                 pendingDownloadQuality = quality
-                storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                pendingAudioLanguage = audioLanguage
+                pendingAudioLanguageLabel = audioLanguageLabel
+                // Pehle runtime permission mango; settings sirf tab jab system khud mana kare.
+                val act = context.findActivity()
+                val neverAsk = act != null && !ActivityCompat.shouldShowRequestPermissionRationale(act, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                if (neverAsk && act != null) {
+                    showStorageSettingsDialog = true
+                } else {
+                    storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
+                return
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val wanted = listOf(
+                Manifest.permission.READ_MEDIA_AUDIO,
+                Manifest.permission.READ_MEDIA_VIDEO
+            )
+            val missing = wanted.any {
+                ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing) {
+                pendingDownloadQuality = quality
+                pendingAudioLanguage = audioLanguage
+                pendingAudioLanguageLabel = audioLanguageLabel
+                mediaPermissionLauncher.launch(wanted.toTypedArray())
+                return
+            }
+        } else {
+            // Android 10-12: legacy read permission (optional, ask once).
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                pendingDownloadQuality = quality
+                pendingAudioLanguage = audioLanguage
+                pendingAudioLanguageLabel = audioLanguageLabel
+                mediaPermissionLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
                 return
             }
         }
-        requestNotificationPermission()
-        PhantomDownloader.enqueueDownload(
-            context = context,
-            video = video,
-            quality = quality,
-            repository = repository
-        )
+        startQueuedDownload(quality, audioLanguage, audioLanguageLabel)
     }
 
     val sheetShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
@@ -369,6 +441,58 @@ fun DownloadFormatSheet(
                                 )
                             }
 
+                            // AUDIO LANGUAGE: chhota option. Click par neeche panel khulta hai.
+                            if (audioLanguages.size > 1) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(CardBackground)
+                                        .border(1.dp, ControlSurfaceMuted, RoundedCornerShape(10.dp))
+                                        .iosBounceClick { showLanguagePanel = !showLanguagePanel }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(imageVector = PhantomIcons.VolumeUp, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(17.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(text = stringResource(R.string.download_audio_language_title), color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                    val curLabel = audioLanguages.firstOrNull { it.languageCode == selectedAudioLanguage }?.label.orEmpty()
+                                    Text(text = curLabel, color = TextMuted, fontSize = 12.sp, maxLines = 1)
+                                }
+                                if (showLanguagePanel) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        audioLanguages.forEach { opt ->
+                                            val isSel = selectedAudioLanguage == opt.languageCode
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (isSel) YouTubeRed.copy(alpha = 0.16f) else CardBackground)
+                                                    .border(1.dp, if (isSel) YouTubeRed else ControlSurfaceMuted, RoundedCornerShape(10.dp))
+                                                    .iosBounceClick {
+                                                        selectedAudioLanguage = opt.languageCode
+                                                        showLanguagePanel = false
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(text = opt.label, color = TextPrimary, fontSize = 13.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium)
+                                                if (isSel) Icon(imageVector = Icons.Default.Check, contentDescription = null, tint = YouTubeRed, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (!audioLanguagesLoaded) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(text = stringResource(R.string.download_audio_language_loading), color = TextMuted, fontSize = 11.sp)
+                            }
+
                             Spacer(modifier = Modifier.height(14.dp))
 
                             // QUALITY OPTIONS LIST
@@ -378,7 +502,14 @@ fun DownloadFormatSheet(
                                 currentQualities.forEach { quality ->
                                     QualityCardItem(
                                         quality = quality,
-                                        onSelect = { triggerDownload(quality) }
+                                        onSelect = {
+                                            val hasMultiAudio = audioLanguages.size > 1
+                                            val langCode = if (hasMultiAudio) selectedAudioLanguage else ""
+                                            val lbl = if (hasMultiAudio) {
+                                                audioLanguages.firstOrNull { it.languageCode == selectedAudioLanguage }?.label.orEmpty()
+                                            } else ""
+                                            triggerDownload(quality, langCode, lbl)
+                                        }
                                     )
                                 }
                             }
@@ -591,7 +722,7 @@ fun DownloadFormatSheet(
                                             PhantomDownloader.openDownloadedFile(
                                                 context = context,
                                                 fileUriString = state.fileUri,
-                                                mimeType = if (state.fileName.endsWith(".mp3", true)) "audio/*" else "video/*"
+                                                mimeType = if (state.fileName.endsWith(".mp3", true) || state.fileName.endsWith(".m4a", true)) "audio/*" else "video/*"
                                             )
                                         }
                                         .padding(vertical = 10.dp),
@@ -791,7 +922,7 @@ private fun QualityCardItem(
                     .padding(horizontal = 7.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = if (quality.formatType == "audio") "MP3" else "MP4",
+                    text = if (quality.formatType == "audio") "M4A" else "MP4",
                     color = if (quality.formatType == "audio") Color(0xFF81C784) else Color(0xFF64B5F6),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold

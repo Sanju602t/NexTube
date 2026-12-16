@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.MutableContextWrapper
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.util.AttributeSet
 import android.os.Handler
 import android.os.Looper
@@ -106,6 +107,10 @@ class PhantomPlayerController(context: Context) {
     private var pendingStartSeconds: Float = 0f
     private var pendingPreloadIds: List<String> = emptyList()
     private var pendingPreloadKeepPrevious: Int = 2
+    private var pendingDirectUrl: String? = null
+    private var pendingDirectVideoId: String? = null
+    private var pendingDirectStart: Float = 0f
+    private var pendingDirectShort: Boolean = false
     private var isSurfaceCollapsed = false
 
     private var isRendererProtected: Boolean? = null
@@ -179,11 +184,26 @@ class PhantomPlayerController(context: Context) {
         }
     }
 
-    fun playDirectStream(url: String, videoId: String, startSeconds: Float = 0f) {
+    fun playDirectStream(
+        url: String,
+        videoId: String,
+        startSeconds: Float = 0f,
+        shortForm: Boolean = false
+    ) {
         setIdleSuspended(false)
         setBackgroundPriorityProtected(true)
         dirty = true
-        evaluateJs("if (window.playDirectStream) window.playDirectStream('${escapeJsArg(url)}','${escapeJsArg(videoId)}',$startSeconds);")
+        if (!isReady || webView == null) {
+            // Engine/page still booting: keep the request and run it on ready.
+            pendingDirectUrl = url
+            pendingDirectVideoId = videoId
+            pendingDirectStart = startSeconds
+            pendingDirectShort = shortForm
+            pendingVideoId = null
+            return
+        }
+        val opts = if (shortForm) "{short:true}" else "{short:false}"
+        evaluateJs("if (window.playDirectStream) window.playDirectStream('${escapeJsArg(url)}','${escapeJsArg(videoId)}',$startSeconds,$opts);")
     }
 
     fun preloadShorts(videoIds: List<String>, keepPrevious: Int = 2) {
@@ -205,6 +225,17 @@ class PhantomPlayerController(context: Context) {
 
     fun onReady() {
         isReady = true
+        val directUrl = pendingDirectUrl
+        val directId = pendingDirectVideoId
+        if (directUrl != null && directId != null) {
+            pendingDirectUrl = null
+            pendingDirectVideoId = null
+            val start = pendingDirectStart
+            val shortForm = pendingDirectShort
+            pendingDirectStart = 0f
+            pendingDirectShort = false
+            playDirectStream(directUrl, directId, start, shortForm)
+        }
         val targetId = pendingVideoId
         if (targetId != null) {
             loadVideo(targetId, pendingStartSeconds)
@@ -294,6 +325,16 @@ class PhantomPlayerController(context: Context) {
         evaluateJs("if (window.setCaptionsEnabled) window.setCaptionsEnabled($enabled, '${escapeJsArg(languageCode)}');")
     }
 
+    fun requestAudioTracks() {
+        evaluateJs("if (window.requestAudioTracks) window.requestAudioTracks();")
+    }
+
+    fun setAudioTrack(trackId: String) {
+        if (trackId.isBlank()) return
+        dirty = true
+        evaluateJs("if (window.setAudioTrack) window.setAudioTrack('${escapeJsArg(trackId)}');")
+    }
+
     fun setAudioOnly(enabled: Boolean) {
         if (enabled) dirty = true
         setPhysicalViewportCollapsed(enabled)
@@ -344,6 +385,8 @@ class PhantomPlayerController(context: Context) {
         isReady = false
         pendingVideoId = null
         pendingPreloadIds = emptyList()
+        pendingDirectUrl = null
+        pendingDirectVideoId = null
         isSurfaceCollapsed = false
         dirty = false
         PhantomRenderEngine.isBackgroundMode = false
@@ -424,6 +467,16 @@ class PhantomBridgeForwarder {
     @JavascriptInterface
     fun onCaptionsAvailable(available: Boolean) {
         target?.onCaptionsAvailable(available)
+    }
+
+    @JavascriptInterface
+    fun onAudioTracks(tracksJson: String) {
+        target?.onAudioTracks(tracksJson)
+    }
+
+    @JavascriptInterface
+    fun onMediaStreams(json: String) {
+        target?.onMediaStreams(json)
     }
 
     @JavascriptInterface
@@ -728,8 +781,15 @@ object PhantomPlayerPool {
                 useWideViewPort = false
                 loadWithOverviewMode = false
                 setSupportMultipleWindows(false)
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     safeBrowsingEnabled = false
+                }
+                // Keep the video colours true: no system/WebView algorithmic darkening.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    setAlgorithmicDarkeningAllowed(false)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    @Suppress("DEPRECATION")
+                    forceDark = WebSettings.FORCE_DARK_OFF
                 }
                 // Clean device WebView User-Agent while preserving native OS and Chromium versions
                 userAgentString = PhantomConfig.buildCleanWebViewUserAgent(userAgentString)

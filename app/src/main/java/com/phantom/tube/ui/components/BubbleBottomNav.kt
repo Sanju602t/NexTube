@@ -320,6 +320,8 @@ fun BubbleBottomNav(
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             } catch (_: Exception) {}
                                             onTabSelected(tab)
+                                        } else {
+                                            onTabReselected(tab)
                                         }
                                     }
                                 ),

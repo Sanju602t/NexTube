@@ -140,6 +140,7 @@ fun PhantomTopBar(
     onCategorySelected: (String) -> Unit,
     onSearchClick: () -> Unit,
     onSettingsClick: (() -> Unit)? = null,
+    onBrandClick: (() -> Unit)? = null,
     isVisible: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -170,7 +171,7 @@ fun PhantomTopBar(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     // Logo & Judul
-                    PhantomBrandHeader()
+                    PhantomBrandHeader(onClick = onBrandClick)
 
                     // Aksi: Settings + Cari
                     Row(
