@@ -36,9 +36,9 @@ android {
     storeFile = file("release.jks")
     storeType = "PKCS12"
 
-    storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: ""
+    storePassword = System.getenv("RELEASE_STORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "phantom2026"
     keyAlias = "phantom"
-    keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+    keyPassword = System.getenv("RELEASE_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "phantom2026"
 }
 }
 
