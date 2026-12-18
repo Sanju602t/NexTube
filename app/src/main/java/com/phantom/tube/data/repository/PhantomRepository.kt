@@ -34,6 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class PhantomRepository(
@@ -475,6 +476,54 @@ class PhantomRepository(
         return innerTubeClient.fetchFeed(query)
     }
 
+    /**
+     * Original YouTube Home feed (logged-out view of FEwhat_to_watch): recommended videos and
+     * the YouTube Shorts shelf, as YouTube serves them. This is the default Home feed.
+     */
+    suspend fun getHomeFeed(continuation: String? = null): FeedResult {
+        if (!continuation.isNullOrBlank()) {
+            return innerTubeClient.fetchHomeFeed(continuation = continuation)
+        }
+        val home = try {
+            innerTubeClient.fetchHomeFeed()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            FeedResult()
+        }
+        if (home.videos.isNotEmpty()) return home
+        // Fallback: YouTube search feed (original YouTube results) when browse home fails.
+        val country = preferences?.contentCountry?.value ?: RegionHelper.resolveDefaultCountry()
+        val query = when (country) {
+            "GLOBAL" -> "trending global"
+            "US" -> "trending us"
+            "JP" -> "trending japan"
+            "KR" -> "trending korea"
+            "GB" -> "trending uk"
+            "ID" -> "trending indonesia"
+            else -> "trending"
+        }
+        val fallback = innerTubeClient.fetchFeedPage(query = query)
+        return FeedResult(
+            videos = fallback.videos,
+            channels = fallback.channels,
+            continuationToken = fallback.continuationToken,
+            errorMessage = fallback.errorMessage ?: home.errorMessage
+        )
+    }
+
+    /** Shorts for the Home shelf, directly from YouTube's Shorts feed. */
+    suspend fun getHomeShorts(limit: Int = 12): List<VideoItem> {
+        val result = try {
+            innerTubeClient.fetchShortsFeedPage(query = "#shorts")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            FeedResult()
+        }
+        return result.videos.filter { it.id.isNotBlank() }.take(limit)
+    }
+
     suspend fun search(query: String): List<VideoItem> {
         return innerTubeClient.search(query)
     }
@@ -502,42 +551,89 @@ class PhantomRepository(
         "funny shorts",
         "dance shorts",
         "#shorts",
-        "new shorts"
+        "new shorts",
+        "youtube shorts",
+        "comedy shorts",
+        "music shorts",
+        "gaming shorts",
+        "sports shorts",
+        "food shorts"
     )
+
+    /** Shorts already served in this app session, so they never come back. */
+    private val servedShortIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Shorts the user already watched (persisted watch history). */
+    private suspend fun watchedShortIds(): Set<String> = try {
+        watchHistoryDao.getRecentWatched(limit = 500).map { it.videoId }.toSet()
+    } catch (_: Exception) {
+        emptySet()
+    }
 
     /**
      * Reels-style Shorts feed: mixes several Shorts queries so the feed stays fresh and never
      * fills up with the long videos the user watched. Only the Shorts shelf is used.
+     * Watched shorts and shorts already served in this session are always removed.
      */
     suspend fun getReelsPage(continuation: String? = null): FeedResult {
-        if (!continuation.isNullOrBlank()) return shortsPage(continuation)
-        val batches = coroutineScope {
-            reelsQueries.shuffled().take(3).map { query ->
-                async {
-                    try {
-                        innerTubeClient.fetchShortsFeedPage(query = query)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        FeedResult()
+        val excluded = watchedShortIds() + servedShortIds
+        if (!continuation.isNullOrBlank()) {
+            val page = shortsPage(continuation)
+            val fresh = page.videos.filter { it.id.isNotBlank() && it.id !in excluded }
+            fresh.forEach { servedShortIds.add(it.id) }
+            return page.copy(videos = fresh)
+        }
+        val excludedNow = excluded.toMutableSet()
+        var lastError: String? = null
+        repeat(3) {
+            val queries = reelsQueries.shuffled().take(3)
+            val batches = coroutineScope {
+                queries.map { query ->
+                    async {
+                        try {
+                            innerTubeClient.fetchShortsFeedPage(query = query)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            FeedResult()
+                        }
+                    }
+                }.awaitAll()
+            }
+            if (batches.none { it.videos.isNotEmpty() }) {
+                lastError = batches.firstOrNull { !it.errorMessage.isNullOrBlank() }?.errorMessage
+            }
+            val lists = batches.map { it.videos }.filter { it.isNotEmpty() }
+            val merged = LinkedHashMap<String, VideoItem>()
+            val longest = lists.maxOfOrNull { it.size } ?: 0
+            for (index in 0 until longest) {
+                for (list in lists) {
+                    val video = list.getOrNull(index) ?: continue
+                    if (video.id.isBlank() || video.id in excludedNow) continue
+                    if (merged.putIfAbsent(video.id, video) == null) {
+                        excludedNow.add(video.id)
                     }
                 }
-            }.awaitAll()
-        }
-        val lists = batches.map { it.videos }.filter { it.isNotEmpty() }
-        if (lists.isEmpty()) return FeedResult(errorMessage = batches.firstOrNull()?.errorMessage)
-        val merged = LinkedHashMap<String, VideoItem>()
-        val longest = lists.maxOf { it.size }
-        for (index in 0 until longest) {
-            for (list in lists) {
-                val video = list.getOrNull(index) ?: continue
-                merged.putIfAbsent(video.id, video)
+            }
+            if (merged.isNotEmpty()) {
+                servedShortIds.addAll(merged.keys)
+                return FeedResult(
+                    videos = merged.values.toList(),
+                    continuationToken = batches.firstOrNull { !it.continuationToken.isNullOrBlank() }?.continuationToken
+                )
+            }
+            // Nothing fresh in this batch: follow one continuation page if YouTube gave one.
+            val token = batches.firstOrNull { !it.continuationToken.isNullOrBlank() }?.continuationToken
+            if (!token.isNullOrBlank()) {
+                val next = shortsPage(token)
+                val freshNext = next.videos.filter { it.id.isNotBlank() && it.id !in excludedNow }
+                if (freshNext.isNotEmpty()) {
+                    servedShortIds.addAll(freshNext.map { it.id })
+                    return next.copy(videos = freshNext)
+                }
             }
         }
-        return FeedResult(
-            videos = merged.values.toList(),
-            continuationToken = batches.firstOrNull { !it.continuationToken.isNullOrBlank() }?.continuationToken
-        )
+        return FeedResult(videos = emptyList(), errorMessage = lastError ?: "No fresh shorts")
     }
 
     /**
@@ -885,7 +981,7 @@ class PhantomRepository(
             emptySet()
         }
         val config = RecoConfig(
-            personalized = prefs?.recoPersonalized?.value ?: true,
+            personalized = prefs?.recoPersonalized?.value ?: false,
             diversity = prefs?.recoDiversity?.value ?: 0.5f,
             halfLifeDays = prefs?.recoHalfLifeDays?.value ?: 14,
             contextAware = prefs?.recoContextAware?.value ?: false,
@@ -905,7 +1001,7 @@ class PhantomRepository(
     private fun canLearn(signal: RecoSignal): Boolean {
         val prefs = preferences
         return RecoPolicy.shouldLearn(
-            personalized = prefs?.recoPersonalized?.value ?: true,
+            personalized = prefs?.recoPersonalized?.value ?: false,
             pauseLearning = prefs?.recoPauseLearning?.value ?: false,
             pauseWatchHistory = prefs?.pauseWatchHistory?.value ?: false,
             signal = signal,
@@ -1002,17 +1098,22 @@ class PhantomRepository(
 
     /** Resolve direct streams ahead of time so the next Short plays at once. */
     suspend fun prefetchDirectStreams(videoIds: List<String>) {
-        for (id in videoIds) {
-            if (id.isBlank()) continue
-            if (getFreshCachedDirectStream(id) != null) continue
-            try {
-                val stream = innerTubeClient.fetchDirectStream(id)
-                if (stream != null) {
-                    directStreamCache[id] = stream to System.currentTimeMillis()
+        val targets = videoIds.filter { it.isNotBlank() && getFreshCachedDirectStream(it) == null }
+        if (targets.isEmpty()) return
+        // Resolve all next reels in parallel, so a swipe starts at once.
+        coroutineScope {
+            targets.forEach { id ->
+                launch {
+                    try {
+                        val stream = innerTubeClient.fetchDirectStream(id)
+                        if (stream != null) {
+                            directStreamCache[id] = stream to System.currentTimeMillis()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
             }
         }
     }

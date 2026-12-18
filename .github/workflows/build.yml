@@ -37,8 +37,14 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           mkdir -p app
-          echo "$KEYSTORE_BASE64" | base64 --decode > app/release.jks
-          test -s app/release.jks
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > app/release.jks
+          fi
+          if [ ! -s app/release.jks ]; then
+            echo "Release keystore missing: set RELEASE_KEYSTORE_BASE64 secret or commit app/release.jks" >&2
+            exit 1
+          fi
+          echo "Keystore ready: $(wc -c < app/release.jks) bytes"
 
       - name: Build Release APK
         env:
@@ -47,6 +53,10 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
+          # Signing passwords fall back to the keystore default when secrets are not set,
+          # so a missing secret never breaks the release build.
+          if [ -z "$RELEASE_STORE_PASSWORD" ]; then export RELEASE_STORE_PASSWORD="phantom2026"; fi
+          if [ -z "$RELEASE_KEY_PASSWORD" ]; then export RELEASE_KEY_PASSWORD="phantom2026"; fi
           ./gradlew assembleRelease --build-cache --parallel
 
       - name: Rename APK

@@ -64,12 +64,7 @@ object FeedParser {
                             }
                             continue
                         }
-                        val ch = parseChannelItem(rawItem)
-                        if (ch != null) {
-                            channels.add(ch)
-                        } else {
-                            parseVideoItem(rawItem)?.let { items.add(it) }
-                        }
+                        collectSearchContent(rawItem, items, channels)
                     }
                 }
             }
@@ -119,21 +114,11 @@ object FeedParser {
                         val subContents = itemSection.optJSONArray("contents") ?: JSONArray()
                         for (k in 0 until subContents.length()) {
                             val subItem = subContents.optJSONObject(k) ?: continue
-                            val ch = parseChannelItem(subItem)
-                            if (ch != null) {
-                                channels.add(ch)
-                            } else {
-                                parseVideoItem(subItem)?.let { items.add(it) }
-                            }
+                            collectSearchContent(subItem, items, channels)
                         }
                     } else {
                         // Direct video item or channel item or lockupViewModel
-                        val ch = parseChannelItem(cItem)
-                        if (ch != null) {
-                            channels.add(ch)
-                        } else {
-                            parseVideoItem(cItem)?.let { items.add(it) }
-                        }
+                        collectSearchContent(cItem, items, channels)
                     }
                 }
             }
@@ -149,6 +134,136 @@ object FeedParser {
     }
 
     private val SHORTS_URL_REGEX = Regex("""/shorts/([a-zA-Z0-9_-]{11})""")
+
+    /**
+     * Handles one search result item: channels, the Shorts shelf and regular videos.
+     * YouTube search shows a horizontal Shorts shelf (`reelShelfRenderer`); every short in
+     * that shelf becomes a normal [VideoItem] with `isShort = true`, like the YouTube app.
+     */
+    private fun collectSearchContent(
+        rawItem: JSONObject,
+        items: MutableList<VideoItem>,
+        channels: MutableList<SearchChannelItem>
+    ) {
+        val reelShelf = rawItem.optJSONObject("reelShelfRenderer")
+        if (reelShelf != null) {
+            collectReelShelfItems(reelShelf, items)
+            return
+        }
+        val ch = parseChannelItem(rawItem)
+        if (ch != null) {
+            channels.add(ch)
+        } else {
+            parseVideoItem(rawItem)?.let { items.add(it) }
+        }
+    }
+
+    private fun collectReelShelfItems(reelShelf: JSONObject, out: MutableList<VideoItem>) {
+        val reelItems = reelShelf.optJSONArray("items") ?: return
+        for (i in 0 until reelItems.length()) {
+            val item = reelItems.optJSONObject(i) ?: continue
+            val reel = item.optJSONObject("reelItemRenderer")
+            if (reel != null) {
+                parseReelItemRenderer(reel)?.let { out.add(it) }
+                continue
+            }
+            val lockup = item.optJSONObject("shortsLockupViewModel")
+            if (lockup != null) {
+                parseShortsLockup(lockup)?.let { out.add(it) }
+                continue
+            }
+        }
+    }
+
+    private fun parseReelItemRenderer(ri: JSONObject): VideoItem? {
+        var videoId = ri.optString("videoId")
+        if (videoId.isBlank()) {
+            videoId = ri.optJSONObject("navigationEndpoint")
+                ?.optJSONObject("reelWatchEndpoint")
+                ?.optString("videoId").orEmpty()
+        }
+        if (videoId.isBlank()) {
+            val match = SHORTS_URL_REGEX.find(ri.toString())
+            if (match != null) videoId = match.groupValues[1]
+        }
+        if (videoId.isBlank()) return null
+        val title = ri.optJSONObject("headline")?.optString("simpleText")?.takeIf { it.isNotBlank() }
+            ?: InnerTubeHelpers.parseRunsText(ri.optJSONObject("headline"))
+        val thumb = InnerTubeHelpers.extractThumbnail(ri.optJSONObject("thumbnail"), videoId)
+            .ifBlank { "https://i.ytimg.com/vi/$videoId/frame0.jpg" }
+        val views = ri.optJSONObject("viewCountText")?.optString("simpleText").orEmpty()
+        return VideoItem(
+            id = videoId,
+            title = title,
+            thumbnailUrl = thumb,
+            viewCountText = InnerTubeHelpers.normalizeViewCount(views),
+            isShort = true
+        )
+    }
+
+    /**
+     * Parses a YouTube browse response (Home: `FEwhat_to_watch`). Walks the rich grid and
+     * collects normal videos, playlists and Shorts (reel shelves) in their YouTube order.
+     */
+    fun parseBrowseFeedWithContinuation(jsonString: String): FeedResult {
+        val items = mutableListOf<VideoItem>()
+        var continuationToken: String? = null
+        try {
+            val root = JSONObject(jsonString)
+            collectBrowseVideos(root, items)
+            continuationToken = findContinuationToken(root)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        return FeedResult(
+            videos = items.distinctBy { it.id },
+            continuationToken = continuationToken
+        )
+    }
+
+    private val BROWSE_VIDEO_KEYS = listOf(
+        "videoRenderer", "compactVideoRenderer", "playlistRenderer", "radioRenderer",
+        "lockupViewModel", "gridVideoRenderer", "shortsLockupViewModel", "reelItemRenderer"
+    )
+
+    private fun collectBrowseVideos(node: Any?, out: MutableList<VideoItem>) {
+        when (node) {
+            is JSONObject -> {
+                if (node.has("shortsLockupViewModel")) {
+                    node.optJSONObject("shortsLockupViewModel")?.let { vm ->
+                        parseShortsLockup(vm)?.let { out.add(it) }
+                    }
+                    return
+                }
+                if (node.has("reelItemRenderer")) {
+                    node.optJSONObject("reelItemRenderer")?.let { vm ->
+                        parseReelItemRenderer(vm)?.let { out.add(it) }
+                    }
+                    return
+                }
+                for (key in BROWSE_VIDEO_KEYS) {
+                    val child = node.optJSONObject(key) ?: continue
+                    val parsed = when (key) {
+                        "gridVideoRenderer" -> parseVideoItem(JSONObject().put("videoRenderer", child))
+                        else -> parseVideoItem(node)
+                    }
+                    if (parsed != null) out.add(parsed)
+                    return
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (HEAVY_KEYS.contains(key)) continue
+                    collectBrowseVideos(node.opt(key), out)
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    collectBrowseVideos(node.opt(i), out)
+                }
+            }
+        }
+    }
 
     /**
      * Shorts feed page. Reads the `shortsLockupViewModel` shelf of a search response, so the
@@ -478,6 +593,9 @@ object FeedParser {
                 avatar = ChannelAvatarCache.get(channelId, channel)
             }
 
+            val isShortVideo = thumb.contains("/shorts/") ||
+                vr.optJSONObject("navigationEndpoint")?.has("reelWatchEndpoint") == true
+
             return VideoItem(
                 id = videoId,
                 title = title,
@@ -487,7 +605,8 @@ object FeedParser {
                 channelAvatarUrl = avatar,
                 durationText = duration,
                 viewCountText = InnerTubeHelpers.normalizeViewCount(views),
-                publishedTimeText = InnerTubeHelpers.normalizePublishedTime(published)
+                publishedTimeText = InnerTubeHelpers.normalizePublishedTime(published),
+                isShort = isShortVideo
             )
         }
 
@@ -757,6 +876,10 @@ object FeedParser {
                 avatar = ChannelAvatarCache.get(channelId, channel)
             }
 
+            val isShortVideo = contentType.equals("LOCKUP_CONTENT_TYPE_SHORTS", ignoreCase = true) ||
+                thumb.contains("/shorts/") ||
+                onTap?.has("reelWatchEndpoint") == true
+
             return VideoItem(
                 id = videoId,
                 title = title,
@@ -768,7 +891,8 @@ object FeedParser {
                 viewCountText = InnerTubeHelpers.normalizeViewCount(views),
                 publishedTimeText = InnerTubeHelpers.normalizePublishedTime(published),
                 playlistId = resolvedPlaylistId,
-                isPlaylist = isPlaylist
+                isPlaylist = isPlaylist,
+                isShort = isShortVideo
             )
         }
 

@@ -146,6 +146,44 @@ class InnerTubeClient(
         }
     }
 
+    /**
+     * Original YouTube Home feed (logged-out view of `FEwhat_to_watch`), including the
+     * Shorts shelf and recommended videos, exactly as YouTube serves them.
+     */
+    suspend fun fetchHomeFeed(continuation: String? = null): FeedResult = withContext(Dispatchers.IO) {
+        try {
+            val bodyJson = JSONObject().apply {
+                put("context", createClientContext())
+                if (!continuation.isNullOrBlank()) {
+                    put("continuation", continuation)
+                } else {
+                    put("browseId", "FEwhat_to_watch")
+                }
+            }
+            val request = HttpRequest.Builder()
+                .url(PhantomConfig.getBrowseEndpoint())
+                .header("Content-Type", "application/json")
+                .header("User-Agent", userAgent)
+                .post(bodyJson.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            val responseBody = httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext FeedResult(errorMessage = "HTTP ${response.code}")
+                }
+                response.body?.string()
+                    ?: return@withContext FeedResult(errorMessage = "Empty response")
+            }
+            return@withContext InnerTubeParser.parseBrowseFeedWithContinuation(responseBody)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            return@withContext FeedResult(errorMessage = detail)
+        }
+    }
+
     suspend fun fetchFeed(query: String = "trending"): List<VideoItem> = withContext(Dispatchers.IO) {
         return@withContext fetchFeedPage(query = query).videos
     }

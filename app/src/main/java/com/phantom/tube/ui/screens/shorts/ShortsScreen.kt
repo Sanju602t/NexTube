@@ -111,7 +111,7 @@ fun ShortsScreen(
         loadFailed = merged.isEmpty()
         isLoading = false
         // Let the first reel start before using bandwidth for more pages.
-        if (merged.isNotEmpty()) delay(600)
+        if (merged.isNotEmpty()) delay(100)
         var guard = 0
         while (merged.isNotEmpty() && merged.size < 12 && !token.isNullOrBlank() && guard < 4) {
             val next = repository.getReelsPage(token)
@@ -259,7 +259,8 @@ private fun ShortsPager(
             }
             onErrorCallback = { errorCode ->
                 mainHandler.post {
-                    if (errorCode == 101 || errorCode == 150) {
+                    // Any playback error: try the InnerTube direct stream first, then the embed player.
+                    run {
                         val vid = activeVideoId
                         if (vid.isNotBlank() && fallbackAttemptedId != vid) {
                             fallbackAttemptedId = vid
@@ -299,6 +300,12 @@ private fun ShortsPager(
     LaunchedEffect(currentVideo.id, isPlayerOpen) {
         streamJob?.cancel()
         streamJob = null
+        // Watched shorts never come back in a later feed.
+        if (!isPlayerOpen && repository.preferences?.pauseWatchHistory?.value != true) {
+            scope.launch {
+                repository.recordWatch(currentVideo, positionMs = 1000L, durationMs = 0L)
+            }
+        }
         activeVideoId = currentVideo.id
         firstFrameVideoId = null
         repeatedOnceVideoId = null
@@ -348,9 +355,10 @@ private fun ShortsPager(
     // started. Tiny InnerTube requests only, no hidden players, so the active reel keeps
     // all CPU and bandwidth.
     LaunchedEffect(currentPage, videos.size) {
-        delay(700)
+        // Start resolving the next reels right away, in parallel, so a swipe plays at once.
+        delay(120)
         val ids = buildList {
-            for (offset in 1..2) {
+            for (offset in 1..3) {
                 videos.getOrNull(currentPage + offset)?.id?.let { add(it) }
             }
         }

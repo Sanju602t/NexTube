@@ -250,7 +250,8 @@ class PhantomPreferences(context: Context) {
     // 4.5 REKOMENDASI (ON-DEVICE RECOMMENDATIONS)
     // ==========================================
 
-    private val _recoPersonalized = MutableStateFlow(prefs.getBoolean(KEY_RECO_PERSONALIZED, true))
+    // YouTube ka original feed default hai. Personal recommendation sirf tab jab user khud on kare.
+    private val _recoPersonalized = MutableStateFlow(prefs.getBoolean(KEY_RECO_PERSONALIZED, false))
     val recoPersonalized: StateFlow<Boolean> = _recoPersonalized.asStateFlow()
     fun setRecoPersonalized(enabled: Boolean) {
         _recoPersonalized.value = enabled

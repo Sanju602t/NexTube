@@ -864,9 +864,9 @@ class PlayerSessionState(
                     5 -> context.getString(R.string.player_error_load)
                     else -> "${context.getString(R.string.player_error_load)} ($errorCode)"
                 }
-                // Some videos disable iframe embedding (101/150). Play the direct stream once.
-                val isEmbedRestricted = errorCode == 101 || errorCode == 150
-                if (isEmbedRestricted && directFallbackVideoId != vid.id) {
+                // Some videos fail in the embed player (101/150 or other errors). Resolve the
+                // stream through InnerTube and play it directly, once per video.
+                if (directFallbackVideoId != vid.id) {
                     directFallbackVideoId = vid.id
                     directFallbackErrorText = msg
                     isDirectFallbackActive = true

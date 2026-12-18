@@ -5,6 +5,11 @@ import com.phantom.tube.core.network.HttpMediaType.Companion.toMediaType
 import com.phantom.tube.core.network.HttpRequest
 import com.phantom.tube.core.network.HttpRequestBody.Companion.toRequestBody
 import com.phantom.tube.core.network.PhantomHttpClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -136,15 +141,30 @@ object PlayerStreamResolver {
         httpClient: PhantomHttpClient
     ): DirectStream? {
         if (PhantomConfig.isLocked()) return null
-        for (spec in CLIENTS) {
-            try {
-                val root = fetchPlayerJson(videoId, hl, gl, spec, httpClient) ?: continue
-                val stream = parseStream(root.toString())
-                if (stream != null) return stream
-            } catch (_: Exception) {
+        // Ask all InnerTube clients at the same time and use the first playable stream.
+        // This cuts the wait from up to 3 round trips to the fastest one.
+        return kotlinx.coroutines.coroutineScope {
+            val result = kotlinx.coroutines.CompletableDeferred<DirectStream?>()
+            val jobs = CLIENTS.map { spec ->
+                launch(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        val root = fetchPlayerJson(videoId, hl, gl, spec, httpClient) ?: return@launch
+                        val stream = parseStream(root.toString())
+                        if (stream != null) result.complete(stream)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
             }
+            launch {
+                jobs.forEach { it.join() }
+                result.complete(null)
+            }
+            val stream = result.await()
+            jobs.forEach { it.cancel() }
+            stream
         }
-        return null
     }
 
     /**
@@ -330,22 +350,29 @@ object PlayerStreamResolver {
             val root = JSONObject(json)
             val status = root.optJSONObject("playabilityStatus")?.optString("status")
             if (status != "OK") return null
-            val formats = root.optJSONObject("streamingData")?.optJSONArray("formats") ?: return null
+            val streaming = root.optJSONObject("streamingData") ?: return null
+            // Prefer progressive formats (video + audio in one file). Fall back to any video
+            // format (including webm) when no progressive MP4 is offered.
             var best: DirectStream? = null
-            for (i in 0 until formats.length()) {
-                val fmt = formats.optJSONObject(i) ?: continue
-                val url = fmt.optString("url")
-                if (url.isBlank()) continue
-                val mime = fmt.optString("mimeType")
-                if (!mime.startsWith("video/mp4")) continue
-                val stream = DirectStream(
-                    url = url,
-                    mimeType = mime.substringBefore(';'),
-                    qualityLabel = fmt.optString("qualityLabel").ifBlank { "360p" }
-                )
-                // Prefer the progressive 360p stream that already carries audio.
-                if (fmt.optInt("itag") == 18) return stream
-                if (best == null) best = stream
+            for (arrayKey in listOf("formats", "adaptiveFormats")) {
+                val formats = streaming.optJSONArray(arrayKey) ?: continue
+                for (i in 0 until formats.length()) {
+                    val fmt = formats.optJSONObject(i) ?: continue
+                    val url = fmt.optString("url")
+                    if (url.isBlank()) continue
+                    val mime = fmt.optString("mimeType")
+                    if (!mime.startsWith("video/")) continue
+                    val stream = DirectStream(
+                        url = url,
+                        mimeType = mime.substringBefore(';'),
+                        qualityLabel = fmt.optString("qualityLabel").ifBlank { "360p" }
+                    )
+                    // Prefer the progressive 360p MP4 stream that already carries audio.
+                    if (mime.startsWith("video/mp4") && fmt.optInt("itag") == 18) return stream
+                    if (best == null && mime.startsWith("video/mp4")) best = stream
+                    else if (best == null) best = stream
+                }
+                if (arrayKey == "formats" && best != null) return best
             }
             best
         } catch (_: Exception) {

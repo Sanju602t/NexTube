@@ -17,6 +17,8 @@ import com.phantom.tube.data.model.VideoItem
 class HomeFeedState {
     var selectedCategory by mutableStateOf("Semua")
     var videos by mutableStateOf<List<VideoItem>>(emptyList())
+    /** Shorts shelf shown on Home, like the YouTube app. */
+    var homeShorts by mutableStateOf<List<VideoItem>>(emptyList())
     var continuationToken by mutableStateOf<String?>(null)
     var homeRefreshNonce by mutableIntStateOf(0)
 

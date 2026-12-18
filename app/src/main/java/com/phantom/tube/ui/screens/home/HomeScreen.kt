@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -58,7 +60,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.phantom.tube.core.image.PhantomAsyncImage
+import com.phantom.tube.ui.components.iosBounceClick
 import com.phantom.tube.R
 import com.phantom.tube.core.theme.ObsidianDark
 import com.phantom.tube.core.theme.TextSecondary
@@ -91,6 +99,7 @@ fun HomeScreen(
     val categories = listOf("Semua", "Trending", "Musik", "Gaming", "Berita", "Podcast", "Teknologi", "Animasi")
     var selectedCategory: String by StateRef({ feedState.selectedCategory }, { feedState.selectedCategory = it })
     var videos: List<VideoItem> by StateRef({ feedState.videos }, { feedState.videos = it })
+    var homeShorts: List<VideoItem> by StateRef({ feedState.homeShorts }, { feedState.homeShorts = it })
     var continuationToken: String? by StateRef({ feedState.continuationToken }, { feedState.continuationToken = it })
     var isLoading by remember { mutableStateOf(feedState.videos.isEmpty()) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -149,6 +158,7 @@ fun HomeScreen(
     val defaultLanguage = remember { com.phantom.tube.core.util.LocaleHelper.resolveDefaultLanguage() }
     val contentCountry by (repository.preferences?.contentCountry ?: kotlinx.coroutines.flow.MutableStateFlow(defaultCountry)).collectAsState()
     val appLanguage by (repository.preferences?.appLanguage ?: kotlinx.coroutines.flow.MutableStateFlow(defaultLanguage)).collectAsState()
+    val recoPersonalized by (repository.preferences?.recoPersonalized ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
 
     fun categoryToQuery(category: String, country: String): String {
         val suffix = when (country) {
@@ -237,13 +247,32 @@ fun HomeScreen(
             }
             hasError = false
             errorDetail = null
+            // Shorts shelf on Home, directly from YouTube's Shorts feed.
+            if (category == "Semua") {
+                scope.launch {
+                    val shorts = try {
+                        repository.getHomeShorts()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    if (shorts.isNotEmpty()) homeShorts = shorts
+                }
+            }
             try {
+                // Default Home is YouTube's original feed. NexTube personal recommendations
+                // run only when the user turns on the personalization setting.
                 val result = if (category == "Semua") {
-                    repository.getHomeRecommendations(
-                        historyIndex = 0,
-                        refreshNonce = activeNonce,
-                        excludeLeadIds = prevLeadIds
-                    )
+                    if (recoPersonalized) {
+                        repository.getHomeRecommendations(
+                            historyIndex = 0,
+                            refreshNonce = activeNonce,
+                            excludeLeadIds = prevLeadIds
+                        )
+                    } else {
+                        repository.getHomeFeed()
+                    }
                 } else {
                     repository.getFeedPage(
                         query = categoryToQuery(category, contentCountry),
@@ -254,7 +283,7 @@ fun HomeScreen(
                 videos = result.videos
                 if (result.videos.isNotEmpty()) {
                     feedState.lastLoadedAtMs = System.currentTimeMillis()
-                    feedState.loadedKey = "$category|$contentCountry|$appLanguage"
+                    feedState.loadedKey = "$category|$contentCountry|$appLanguage|$recoPersonalized"
                 }
                 continuationToken = if (category == "Semua") {
                     result.continuationToken ?: if (result.videos.isNotEmpty()) "feed_start" else null
@@ -295,6 +324,12 @@ fun HomeScreen(
                             historyIndex = nextIdx,
                             refreshNonce = activeNonce
                         )
+                    } else if (!recoPersonalized) {
+                        if (token == "feed_start") {
+                            repository.getHomeFeed()
+                        } else {
+                            repository.getHomeFeed(continuation = token)
+                        }
                     } else if (token == "feed_start") {
                         repository.getFeedPage(
                             query = categoryToQuery("Semua", contentCountry),
@@ -325,8 +360,8 @@ fun HomeScreen(
 
     // Keep the existing feed when coming back to Home (tab switch); only reload when it is
     // missing, for a different category/country/language, or stale (YouTube-like).
-    LaunchedEffect(selectedCategory, contentCountry, appLanguage) {
-        val key = "$selectedCategory|$contentCountry|$appLanguage"
+    LaunchedEffect(selectedCategory, contentCountry, appLanguage, recoPersonalized) {
+        val key = "$selectedCategory|$contentCountry|$appLanguage|$recoPersonalized"
         val alreadyLoaded = feedState.loadedKey == key && videos.isNotEmpty()
         if (!alreadyLoaded) {
             loadFeed(selectedCategory)
@@ -486,6 +521,58 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
+                            if (homeShorts.isNotEmpty()) {
+                                item(
+                                    key = "home_shorts_shelf",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = "shorts_shelf"
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            text = "Shorts",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                                        )
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            items(homeShorts, key = { short -> "home_short_${short.id}" }) { short ->
+                                                Column(
+                                                    modifier = Modifier
+                                                        .width(112.dp)
+                                                        .iosBounceClick(scaleDown = 0.96f) { onVideoClick(short) }
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(112.dp)
+                                                            .height(196.dp)
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .background(YouTubeSurface)
+                                                    ) {
+                                                        PhantomAsyncImage(
+                                                            model = short.thumbnailUrl,
+                                                            contentDescription = short.title,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                    Text(
+                                                        text = short.title,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = Color.White,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             itemsIndexed(
                                 items = videos,
                                 key = { index, video -> "home_${video.id}_$index" },
